@@ -73,6 +73,9 @@ function handle_(b) {
     if (b.action === 'image') return out_(image_(b));
     if (b.action === 'icu') return out_(icu_(b));
     if (b.action === 'coach') return out_(coach_(b));
+    if (b.action === 'sleep') return out_(sleep_(b));
+    if (b.action === 'battery') return out_({ ok: true, battery: morning_(b.date) });
+    if (b.action === 'coachApply') return out_(coachApply_(b));
     return out_({ ok: false, error: 'unknown action' });
   } finally { lock.releaseLock(); }
 }
@@ -613,6 +616,127 @@ function coach_(b) {
 }
 function addDays_(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function nightlyCoach() { coach_({ mode: 'nightly' }); }
+
+// ---------- Morning battery ----------
+// A job at 5:30 (rechecks 6:30 and 7:30) scores today's freshness 0-100 from training load, sleep, resting HR and check-ins.
+// Sleep comes from an iPhone Shortcut ({action:'sleep', hours, rhr}) or from tapping Great/OK/Rough in the app.
+// Without sleep it's a "first guess" from load only. If the battery is low, the coach posts a suggestion (never applied
+// until you tap Make the changes). Run installMorningTrigger() once from the editor.
+function getDoc_(c, id) {
+  var v = sheet_(DATA).getDataRange().getValues();
+  for (var r = 1; r < v.length; r++) if (v[r][0] === c && String(v[r][1]) === String(id) && v[r][4]) { try { return JSON.parse(v[r][4]); } catch (e) { return null; } }
+  return null;
+}
+function putDoc_(c, id, d) {
+  var sh = sheet_(DATA), v = sh.getDataRange().getValues(), now = Date.now(), row = [c, String(id), now, now, JSON.stringify(d)];
+  for (var r = 1; r < v.length; r++) if (v[r][0] === c && String(v[r][1]) === String(id)) { sh.getRange(r + 1, 1, 1, 5).setValues([row]); return d; }
+  sh.appendRow(row); return d;
+}
+function docs_(c) {
+  var v = sheet_(DATA).getDataRange().getValues(), out = [];
+  for (var r = 1; r < v.length; r++) if (v[r][0] === c && v[r][4]) { try { out.push(JSON.parse(v[r][4])); } catch (e) {} }
+  return out;
+}
+function median_(a) { a = a.filter(function (x) { return x > 0; }).sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : 0; }
+function clamp_(x, a, b) { return Math.max(a, Math.min(b, x)); }
+function actLoad_(a) {
+  var s = String(a.sport || ''), f = /run/i.test(s) ? 1 : /ride|bike|cycl/i.test(s) ? .8 : /swim/i.test(s) ? .9 : /yoga|stretch|mobility|pilates/i.test(s) ? .25 : .6;
+  var hr = Number(a.hr) || 0, h = hr >= 155 ? 1.4 : hr >= 145 ? 1.2 : 1;
+  return (Number(a.min) || 0) * f * h;
+}
+function battery_(day) {
+  var rows = plan_().rows, byDay = {};
+  rows.forEach(function (r) { byDay[r.date] = (r.acts || []).reduce(function (s, a) { return s + actLoad_(a); }, 0); });
+  var sum = function (a, b) { var t = 0; for (var i = a; i <= b; i++) t += byDay[addDays_(day, -i)] || 0; return t; };
+  var acute = sum(1, 7), chronic = sum(1, 28) / 4, ratio = chronic > 0 ? acute / chronic : 1, y = byDay[addDays_(day, -1)] || 0, avgDay = chronic / 7;
+  var hrs = function (d0, d1) { var t = 0; for (var i = d0; i <= d1; i++) { var r = rows.filter(function (x) { return x.date === addDays_(day, -i); })[0]; if (r) (r.acts || []).forEach(function (a) { t += Number(a.min) || 0; }); } return t / 60; };
+  var doc = getDoc_('battery', day) || { date: day }, past = docs_('battery').filter(function (d) { return d.date < day && d.date >= addDays_(day, -21); });
+  var sleepUsual = median_(past.map(function (d) { return Number(d.sleep) || 0; })) || 7.2, rhrBase = median_(past.map(function (d) { return Number(d.rhr) || 0; }));
+  var score = 78, why = [];
+  if (ratio > 1) score -= clamp_((ratio - 1) * 50, 0, 20); else score += clamp_((1 - ratio) * 20, 0, 8);
+  if (avgDay > 0 && y / avgDay > 1.3) score -= clamp_((y / avgDay - 1.3) * 8, 0, 12);
+  if (doc.sleep) score += clamp_((Number(doc.sleep) - sleepUsual) * 8, -20, 8);
+  else if (doc.quality) score += { rough: -14, ok: -3, great: 4 }[doc.quality] || 0;
+  if (doc.rhr && rhrBase) score -= clamp_((Number(doc.rhr) - rhrBase) * 2, -5, 12);
+  var since = new Date(addDays_(day, -1) + 'T18:00:00').toISOString(), flags = 0;
+  docs_('coach').filter(function (m) { return m.from === 'me' && String(m.at || '') >= since; }).forEach(function (m) {
+    var t = String(m.text || '');
+    if (/out late|drinks?|alcohol/i.test(t)) { score -= 7; flags++; why.push('out late'); }
+    if (/slept bad|bad sleep/i.test(t) && !doc.sleep) { score -= 10; flags++; }
+    if (/sore|heavy legs/i.test(t)) { score -= 7; flags++; why.push('sore'); }
+    if (/sick/i.test(t)) { score -= 25; flags++; why.push('sick'); }
+  });
+  if (ratio > 1.3) flags++;
+  if (doc.sleep && Number(doc.sleep) < 6) flags++;
+  if (doc.rhr && rhrBase && Number(doc.rhr) - rhrBase >= 5) flags++;
+  var yr = rows.filter(function (x) { return x.date === addDays_(day, -1); })[0], yl = yr && (yr.acts || []).length ? (yr.acts || []).map(function (a) { return a.name || a.sport; }).join(' + ') : 'Rest';
+  doc.pct = Math.round(clamp_(score, 5, 99));
+  doc.first = !doc.sleep && !doc.quality;
+  doc.flags = flags; doc.sleepUsual = Math.round(sleepUsual * 10) / 10; doc.rhrBase = rhrBase || null;
+  doc.load7 = Math.round(hrs(1, 7) * 10) / 10; doc.loadUsual = Math.round(hrs(1, 28) / 4 * 10) / 10; doc.yesterday = yl;
+  doc.at = doc.at || new Date().toISOString(); doc.updated = new Date().toISOString();
+  return doc;
+}
+function morning_(day) {
+  day = day || todayStr_();
+  var doc = putDoc_('battery', day, battery_(day));
+  if (doc.pct < 50 && !doc.proposed && (!doc.first || doc.flags >= 2)) {
+    try { var r = morningCoach_(day, doc); if (r && r.msg) { doc.proposed = r.msg.id; putDoc_('battery', day, doc); } } catch (e) { doc.err = String(e); }
+  }
+  return doc;
+}
+function morningBattery() { morning_(); }
+function installMorningTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'morningBattery') ScriptApp.deleteTrigger(t); });
+  [5, 6, 7].forEach(function (h) { ScriptApp.newTrigger('morningBattery').timeBased().everyDays(1).atHour(h).nearMinute(30).create(); });
+}
+// {action:'sleep', hours?, rhr?, hrv?, quality?: 'great'|'ok'|'rough', date?}: from the iPhone Shortcut or the app
+function sleep_(b) {
+  var day = b.date || todayStr_(), doc = getDoc_('battery', day) || { date: day };
+  if (Number(b.hours) > 0) { doc.sleep = Math.round(Number(b.hours) * 100) / 100; doc.sleepAt = new Date().toISOString(); }
+  if (Number(b.rhr) > 0) doc.rhr = Number(b.rhr);
+  if (Number(b.hrv) > 0) doc.hrv = Number(b.hrv);
+  if (b.quality) doc.quality = String(b.quality);
+  putDoc_('battery', day, doc);
+  return { ok: true, battery: morning_(day) };
+}
+function claude_(system, ask, max) {
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
+  if (!key) throw new Error('no key');
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: max || 2000, system: system, messages: [{ role: 'user', content: ask }] })
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Claude ' + res.getResponseCode());
+  var txt = JSON.parse(res.getContentText()).content[0].text, m = txt.match(/\{[\s\S]*\}/);
+  return JSON.parse(m ? m[0] : txt);
+}
+var MORNING_RULES = 'Morning battery bands: 70+ as planned. 50-69 as planned, easy days truly easy, no extra reps. 35-49 lighten today: hard -> easy of equal or shorter length; steady run -> easy about -20%; plyos and heavy legs -> upper body + mobility; keep the weekend long run unless tomorrow also looks low. Under 35: rest or <=30 min easy + mobility. Moved work: never heavy legs within 24 h before a long run or 48 h before Tuesday track, no back-to-back hard days, never make up missed volume.';
+function morningCoach_(day, doc) {
+  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -7) && r.date <= addDays_(day, 7); });
+  var o = claude_(COACH_RULES + '\n' + MORNING_RULES, 'Today is ' + day + '. Morning battery: ' + JSON.stringify(doc) +
+    '\nPlan rows: ' + JSON.stringify(win) +
+    '\nPropose changes for today (and where dropped work goes, if anywhere). Do not change anything if the plan already fits the battery.' +
+    '\nReply with JSON only: {"text":"one plain sentence of why, with the real numbers","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old with distance/time","to":"new with distance/time"}],' +
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.');
+  if (!(o.days || []).length) return null;
+  var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
+  var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: 'morning', at: new Date().toISOString(), battery: doc.pct, text: o.text || '', changes: o.changes || [], note: o.note || '', proposal: { days: o.days, before: before }, state: 'pending' };
+  putDoc_('coach', id, msg);
+  return { ok: true, msg: msg };
+}
+// {action:'coachApply', id, accept:true|false}
+function coachApply_(b) {
+  var msg = getDoc_('coach', b.id);
+  if (!msg || !msg.proposal) return { ok: false, error: 'No suggestion found' };
+  if (msg.state !== 'pending') return { ok: true, msg: msg };
+  if (b.accept) { planMove_({ days: msg.proposal.days }); msg.undo = msg.proposal.before; msg.state = 'applied'; }
+  else msg.state = 'kept';
+  msg.decided = new Date().toISOString();
+  putDoc_('coach', b.id, msg);
+  return { ok: true, msg: msg };
+}
 function installCoachTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'nightlyCoach') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('nightlyCoach').timeBased().everyDays(1).atHour(0).nearMinute(5).create();
