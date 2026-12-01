@@ -1,6 +1,10 @@
-# 2nd Brain
+# Train
 
-To-dos, notes (folders + files), Google Calendar, Little Elm training plan, habits and Spanish in one app. Glass Mosaic layout: phone under 700px, desktop above. Works offline; syncs through Google Apps Script.
+Training-only app: **Week** (AM/PM grid, drag to move, tap to change distance/time/day, hold a day to block travel/off/sick, Month view), **Coach** (nightly check + Review now, chat with timestamps, weekly focus) and **Season** (blocks, hours by sport, year-to-date, race countdowns). Same Apps Script link and key as before; plan reads/writes the training Google Sheet, actuals come from Strava.
+
+`index.html` is the whole app (no build step). The old 2nd Brain (notes, to-dos) is at `old.html`.
+
+**Turn on the coach:** paste the new `apps-script/Code.gs`, Deploy → Manage deployments → New version. Script Property `ANTHROPIC_KEY` must be set. Run `installCoachTrigger()` once for the nightly check at midnight.
 
 **Open:** https://devaughnwoodyard.github.io/life-board/ (iPhone: Safari → Share → Add to Home Screen)
 **Set up sync:** `apps-script/SETUP.md`

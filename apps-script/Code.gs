@@ -72,6 +72,7 @@ function handle_(b) {
     if (b.action === 'summarize') return out_(summarize_(b));
     if (b.action === 'image') return out_(image_(b));
     if (b.action === 'icu') return out_(icu_(b));
+    if (b.action === 'coach') return out_(coach_(b));
     return out_({ ok: false, error: 'unknown action' });
   } finally { lock.releaseLock(); }
 }
@@ -562,4 +563,57 @@ function pushSpanish() {
   var body = (done ? 'Reviewed ' + done + ' today. ' : 'No review yet today. ') + learning.length + ' learning · ' + (ph.length - learning.length) + ' mastered.';
   if (due.length) body += '\n' + due.map(function (x) { return x.es + (x.en ? ' = ' + x.en : ''); }).join('\n') + '\nTap to quiz yourself.';
   return pushAll_({ title: 'Spanish recap', body: body.slice(0, 600), url: './?quiz=1', tag: 'spanish-' + day });
+}
+
+
+// ---------- Training coach (needs Script Property ANTHROPIC_KEY) ----------
+// action 'coach': {mode:'review'|'nightly', today:'YYYY-MM-DD'}. Reads the plan, activities and your coach messages,
+// asks Claude for changes, writes them to the plan sheet and posts a coach message (collection "coach" in Data).
+// Nightly: run installCoachTrigger() once from the editor.
+var COACH_RULES = [
+ 'You are DeVaughn\'s endurance coach. Plain, direct, practical. No jargon. Never cheerlead.',
+ 'Athlete: 32, Dallas. PRs 5K 17:05, half 1:22, marathon 2:59. ~17-20 run mi/wk now. Bike is weakest. Garmin says overreaching (Oct ~1 h/wk -> Nov 5.7-7.6 h). Blood donation Nov 28 2026: easy only until Dec 12; threshold from Dec 12; VO2 from Dec 19. Achilles/hip/knee history. No swimming until Jan 4 2027, then 1,000 m/wk +500 m/wk to 4,000.',
+ 'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); Sep 29-Oct 25 2027 travel; Dec 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
+ 'Template: Mon rest. Tue AM track (speed/intervals; easy+strides until Dec 12), PM yoga. Wed AM easy bike, PM upper+core. Thu AM steady run, PM plyos+heavy legs. Fri AM (before 9) medium bike = bike quality day, easy if Sat is hard, PM upper B+core. Sat long run. Sun long bike (+brick last 8 wks before Little Elm).',
+ 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 14 half sharpening; Apr 15-24 taper; Apr 25-May 10 transition; May 11-Aug 1 summer base; Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
+ 'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
+ 'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
+ 'Talk like a person. Each change: what it was, what it is now, short reason.'
+].join('\n');
+
+function coach_(b) {
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
+  if (!key) return { ok: false, error: 'no key' };
+  var tz = Session.getScriptTimeZone(), today = b.today || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var plan = plan_().rows, from = addDays_(today, -14), to = addDays_(today, 21);
+  var window = plan.filter(function (r) { return r.date >= from && r.date <= to; });
+  var msgs = [], sh = sheet_(DATA), v = sh.getDataRange().getValues();
+  for (var r = 1; r < v.length; r++) if ((v[r][0] === 'coach' || v[r][0] === 'blocks') && v[r][4]) { try { var d = JSON.parse(v[r][4]); d.c = v[r][0]; msgs.push(d); } catch (x) {} }
+  msgs.sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); });
+  msgs = msgs.slice(-30);
+  var ask = 'Today is ' + today + '. Mode: ' + (b.mode || 'review') + (b.mode === 'review' ? ' (treat today as finished: anything planned today and not done is missed).' : ' (nightly check of yesterday).') +
+    '\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done):\n' + JSON.stringify(window) +
+    '\nRecent messages and blocked days:\n' + JSON.stringify(msgs) +
+    '\nReply with JSON only: {"focus":{"name":"short phase name","line":"one plain sentence"},"saw":["2-4 short lines"],' +
+    '"changes":[{"date":"YYYY-MM-DD","what":"workout name","from":"old","to":"new","why":"short reason"}],' +
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],' +
+    '"load":"e.g. 6.6 h last 7 days, usual 6.8 h, no spike","message":"2-3 plain sentences"}. "days" = full new rows only for days you change (from today forward). No changes -> empty arrays.';
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: 3000, system: COACH_RULES, messages: [{ role: 'user', content: ask }] })
+  });
+  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() };
+  var txt = JSON.parse(res.getContentText()).content[0].text, m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
+  var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
+  if ((o.days || []).length) planMove_({ days: o.days });
+  var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: b.mode || 'review', at: new Date().toISOString(), focus: o.focus || null, saw: o.saw || [], changes: o.changes || [], load: o.load || '', text: o.message || '', undo: before };
+  sh.appendRow(['coach', id, Date.now(), Date.now(), JSON.stringify(msg)]);
+  return { ok: true, msg: msg };
+}
+function addDays_(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+function nightlyCoach() { coach_({ mode: 'nightly' }); }
+function installCoachTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'nightlyCoach') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('nightlyCoach').timeBased().everyDays(1).atHour(0).nearMinute(5).create();
 }

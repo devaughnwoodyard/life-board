@@ -1,8 +1,8 @@
-// 2nd Brain service worker — build 044f6d2a
+// Train service worker — build t1
 // App shell: network-first for the page (so updates land when online), cache fallback offline.
 // Fonts: stale-while-revalidate.
-const CACHE = 'lifeboard-044f6d2a';
-const SHELL = ['./', './index.html', './manifest.webmanifest',
+const CACHE = 'lifeboard-t1';
+const SHELL = ['./', './index.html', './old.html', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 // Always fetch the shell fresh (never from the HTTP cache), so this worker's cache holds exactly its own build.
@@ -70,7 +70,7 @@ self.addEventListener('fetch', e => {
 // Notifications (3 AM workout, 3 PM Spanish recap) sent by your Apps Script through the Cloudflare Worker
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || '2nd Brain', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag || undefined, data: { url: d.url || './' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Train', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: d.tag || undefined, data: { url: d.url || './' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
