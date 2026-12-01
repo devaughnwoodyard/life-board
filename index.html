@@ -184,23 +184,34 @@ const actMi=w=>w.act&&Number(w.act.mi)?Number(w.act.mi):0;
 const tileVal=w=>w.st==='done'&&w.kind==='run'&&actMi(w)?actMi(w).toFixed(1)+' mi':w.kind==='run'&&w.mi?w.mi+' mi':w.st==='done'&&w.act?dur(Math.round(w.act.min)):dur(w.min);
 
 /* ---------- API ---------- */
+function jsonp(url){return new Promise((res,rej)=>{const cb='__tr'+Math.random().toString(36).slice(2),sc=document.createElement('script');const done=()=>{delete window[cb];sc.remove();clearTimeout(t)};const t=setTimeout(()=>{done();rej(new Error('No reply from Google'))},25000);window[cb]=j=>{done();res(j)};sc.onerror=()=>{done();rej(new Error('Google sent a page instead of data (signed into 2 Google accounts?)'))};sc.src=url+'&callback='+cb;document.head.appendChild(sc)})}
 async function api(body){
  if(!cfg.url||!cfg.token)throw new Error('setup');
  const payload=JSON.stringify(Object.assign({},body,{token:cfg.token}));
  const u=cfg.url+(cfg.url.includes('?')?'&':'?')+'payload='+encodeURIComponent(payload);
- const r=u.length<7000?await fetch(u,{redirect:'follow'}):await fetch(cfg.url,{method:'POST',body:payload,redirect:'follow'});
- const j=JSON.parse(await r.text());if(!j.ok)throw new Error(j.error||'Server error');return j;
+ const fin=j=>{if(!j||!j.ok)throw new Error((j&&j.error)||'Server error');return j};
+ if(cfg.via==='jsonp'&&u.length<7000)return fin(await jsonp(u));
+ let txt=null;
+ try{const r=u.length<7000?await fetch(u,{redirect:'follow'}):await fetch(cfg.url,{method:'POST',body:payload,redirect:'follow'});txt=await r.text()}catch(e){}
+ if(txt==null&&u.length>=7000)throw new Error('Could not reach Google');
+ if(txt==null){try{const r=await fetch(cfg.url,{method:'POST',body:payload,redirect:'follow'});txt=await r.text()}catch(e){}}
+ let j=null;try{j=JSON.parse(txt)}catch(e){}
+ if(!j&&u.length<7000){j=await jsonp(u);cfg.via='jsonp';saveCfg()}
+ if(!j)throw new Error('Unexpected reply from Google');
+ return fin(j);
 }
 let busy=false;
+let loadErr='';
 async function refresh(force){
- if(busy||!cfg.url)return;busy=true;
+ if(busy)return;if(!cfg.url||!cfg.token){loadErr='setup';render();return}busy=true;
  try{
   await pushPlan();
   const r=await api({action:'plan'});
-  if(r.rows&&r.rows.length&&!Object.keys(planQ).length){rows=r.rows;cfg.stravaAt=r.synced||'';}
-  await syncMsgs();
-  ls.set('tr-at',Date.now());persist();saveCfg();render();
- }catch(e){if(force)toast(e.message==='setup'?'Add your Apps Script link and key in settings.':'Sync: '+e.message)}
+  if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||''}
+  loadErr=rows.length?'':'Your plan sheet came back empty.';
+  try{await syncMsgs()}catch(e){}
+  ls.set('tr-at',Date.now());persist();saveCfg();render();if(force)toast('Synced.');
+ }catch(e){loadErr=e.message;render();if(force)toast(e.message==='setup'?'Add your Apps Script link and key in settings.':'Sync: '+e.message)}
  busy=false;
 }
 async function syncMsgs(){
@@ -258,6 +269,7 @@ function weekV(){
  return `<div class="row sp"><span class="k">${esc(ph.name)} · wk ${ph.wk} of ${ph.tot}</span><div class="row" style="gap:4px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="pill" data-set aria-label="Settings">⚙</button></div></div>
  <div class="row" style="gap:6px"><button type="button" class="pill" data-wk="-1" aria-label="Previous week">‹</button><div class="t wt" style="flex:1;text-align:center">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="pill" data-wk="1" aria-label="Next week">›</button></div></div>
  <div class="tots"><span style="color:var(--run)">${runD.toFixed(1)}<small> / ${runP||0} mi</small></span><span style="color:var(--bike)">${hm(bikeD)}<small> / ${hm(bikeP)}</small></span><span style="color:var(--lift)">${liftD}<small> / ${liftP} lifts</small></span><span>${hD.toFixed(1)}<small> / ${hP.toFixed(1)} h</small></span></div>
+ ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:8px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px var(--chg)"><b style="color:var(--chg)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br>${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</button>`:''}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span></div>
  ${days.map((d,i)=>{const b=blockOn(d),has=all.some(w=>w.date===d);
   return `<div class="gr${d===T?' now':''}"><button type="button" class="dl" data-day="${d}" aria-label="${DN[i]} ${D(d).getDate()}: hold to block"><span>${DN[i].toUpperCase()}</span><b>${D(d).getDate()}</b></button>
@@ -326,7 +338,7 @@ const close=()=>{ovl.innerHTML=''};
 const open=h=>{ovl.innerHTML=`<div class="sheetbg" data-close></div><div class="sheet" role="dialog">${h}</div>`};
 let draft=null;
 function editSheet(id){
- const w=sessions().find(x=>x.id===id);if(!w)return;draft={...w,orig:id};drawEdit();
+ const w=sessions().find(x=>x.id===id);if(!w)return;draft={...w,orig:id,add:0};drawEdit();
 }
 function drawEdit(){
  const w=draft,ws=monday(w.date),isRun=w.kind==='run';
@@ -338,10 +350,18 @@ function drawEdit(){
  <div class="chips" style="grid-template-columns:1fr 1fr">${['AM','PM'].map(s=>`<button type="button" data-sl="${s}" aria-pressed="${w.slot===s}">${s}</button>`).join('')}</div>
  <div class="acts"><button type="button" data-del>Remove</button><button type="button" class="go" data-save>Save</button></div>`);
 }
-function addSheet(date,slot){
- open(`<div class="row sp"><div><div class="k">${DN[(D(date).getDay()+6)%7]} ${fmtD(date)} · ${slot}</div><b style="font:800 20px var(--hf)">ADD A WORKOUT</b></div><button type="button" class="k" data-close style="padding:10px">Cancel</button></div>
- <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['run','bike','swim','lift','yoga'].map(k=>`<button type="button" data-new="${k}|${date}|${slot}" style="height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:${HEX[k]}22;border-color:${HEX[k]}">${ic(k,HEX[k],20)}${SPORT[k]==='Strength'?'Lift':SPORT[k]}</button>`).join('')}</div>`);
-}
+const DEF={run:['Easy run',45,5],bike:['Easy bike',45,0],swim:['Swim',30,0],lift:['Strength',40,0],yoga:['Yoga',30,0]};
+function addSheet(date,slot){const k='run';draft={add:1,kind:k,date,slot,title:DEF[k][0],min:DEF[k][1],mi:DEF[k][2],st:'todo'};drawAdd()}
+function drawAdd(){const w=draft,ws=monday(w.date),isRun=w.kind==='run';
+ open(`<div class="row sp"><b style="font:800 20px var(--hf)">ADD A WORKOUT</b><button type="button" class="k" data-close style="padding:10px">Cancel</button></div>
+ <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['run','bike','swim','lift','yoga'].map(k=>`<button type="button" data-kind="${k}" aria-pressed="${w.kind===k}" style="height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;${w.kind===k?`background:${HEX[k]};border-color:${HEX[k]};color:${FG(k)}`:`border-color:${HEX[k]}66`}">${ic(k,w.kind===k?FG(k):HEX[k],18)}${k==='lift'?'Lift':SPORT[k]}</button>`).join('')}</div>
+ <div><label class="lbl" for="ttl">Name</label><input id="ttl" value="${esc(w.title)}" autocomplete="off"></div>
+ ${isRun?`<div><span class="lbl">Distance</span><div class="stp"><button type="button" data-st="mi:-0.5" aria-label="Less distance">−</button><div>${w.mi} mi<small>about ${hm(Math.round(w.mi*9))}</small></div><button type="button" data-st="mi:0.5" aria-label="More distance">+</button></div></div>`:''}
+ <div><span class="lbl">Time</span><div class="stp"><button type="button" data-st="min:-5" aria-label="Less time">−</button><div>${dur(w.min)}</div><button type="button" data-st="min:5" aria-label="More time">+</button></div></div>
+ <div><span class="lbl">Day</span><div class="chips" style="grid-template-columns:repeat(7,minmax(0,1fr))">${DN.map((d,i)=>`<button type="button" data-dd="${add(ws,i)}" aria-pressed="${add(ws,i)===w.date}">${d}</button>`).join('')}</div></div>
+ <div class="chips" style="grid-template-columns:1fr 1fr">${['AM','PM'].map(s=>`<button type="button" data-sl="${s}" aria-pressed="${w.slot===s}">${s}</button>`).join('')}</div>
+ <button type="button" class="btn go" data-addsave>Add workout</button>`)}
+const redraw=()=>draft&&draft.add?drawAdd():drawEdit();
 function blockSheet(date){
  const ws=monday(date),cur=blockOn(date);
  st.blk={type:'Travel',from:date,to:date,kit:['Hotel gym']};
@@ -401,6 +421,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-mo]')){const m=st.month||today().slice(0,7),d=D(m+'-15');d.setMonth(d.getMonth()+Number(b.dataset.mo));st.month=iso(d).slice(0,7);render();return}
  if(b=q('[data-goto]')){st.week=monday(b.dataset.goto);st.mode='week';persist();render();return}
  if(b=q('[data-set]')){settings();return}
+ if(b=q('[data-retry]')){if(loadErr==='setup')settings();else{toast('Loading…');refresh(true)}return}
  if(b=q('.tile')){editSheet(b.dataset.id);return}
  if(b=q('[data-add]')){const [d,s]=b.dataset.add.split('|');addSheet(d,s);return}
  if(b=q('[data-chk]')){addMsg({from:'me',kind:'checkin',text:b.dataset.chk});toast('Sent. The coach reads it at the next check.');return}
@@ -414,14 +435,15 @@ document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventD
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
- if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi')draft.min=Math.round(draft.mi*9);drawEdit();return}
- if(b=q('[data-dd]')){draft.title=document.getElementById('ttl').value;draft.date=b.dataset.dd;drawEdit();return}
- if(b=q('[data-sl]')){draft.title=document.getElementById('ttl').value;draft.slot=b.dataset.sl;drawEdit();return}
+ if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi')draft.min=Math.round(draft.mi*9);redraw();return}
+ if(b=q('[data-dd]')){draft.title=document.getElementById('ttl').value;draft.date=b.dataset.dd;redraw();return}
+ if(b=q('[data-sl]')){draft.title=document.getElementById('ttl').value;draft.slot=b.dataset.sl;redraw();return}
  if(b=q('[data-save]')){const list=sessions(),w=list.find(x=>x.id===draft.orig);if(!w)return close();const from=w.date;
   Object.assign(w,{title:document.getElementById('ttl').value.trim()||w.title,min:draft.min,mi:draft.mi,date:draft.date,slot:draft.slot});close();
   commit(list,[from,w.date],`Saved ${w.title}.${D(w.date).getDay()===1?' Monday is your rest day.':''}`);return}
  if(b=q('[data-del]')){const list=sessions().filter(x=>x.id!==draft.orig);close();commit(list,[draft.orig.slice(0,10)],'Removed.');return}
- if(b=q('[data-new]')){const [k,d,s]=b.dataset.new.split('|'),list=sessions();list.push({id:'n'+Date.now(),date:d,slot:s,kind:k,sport:SPORT[k],title:{run:'Easy run',bike:'Easy bike',swim:'Swim',lift:'Strength',yoga:'Yoga'}[k],min:{run:45,bike:45,swim:30,lift:40,yoga:30}[k],mi:k==='run'?5:0,st:'todo'});close();commit(list,[d],'Added.');return}
+ if(b=q('[data-kind]')){const k=b.dataset.kind,t=document.getElementById('ttl').value;Object.assign(draft,{kind:k,title:Object.values(DEF).some(d=>d[0]===t)?DEF[k][0]:t,min:DEF[k][1],mi:DEF[k][2]});drawAdd();return}
+ if(b=q('[data-addsave]')){const list=sessions(),w=draft;list.push({id:'n'+Date.now(),date:w.date,slot:w.slot,kind:w.kind,sport:SPORT[w.kind],title:document.getElementById('ttl').value.trim()||DEF[w.kind][0],min:w.min,mi:w.kind==='run'?w.mi:0,st:'todo'});close();commit(list,[w.date],'Added.');return}
  if(b=q('[data-bt]')){st.blk.type=b.dataset.bt;st.drawBlk();return}
  if(b=q('[data-bu]')){st.blk.to=b.dataset.bu;st.drawBlk();return}
  if(b=q('[data-kit]')){const k=b.dataset.kit,a=st.blk.kit;st.blk.kit=a.includes(k)?a.filter(x=>x!==k):a.concat(k);st.drawBlk();return}
