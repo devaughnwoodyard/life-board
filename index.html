@@ -256,7 +256,7 @@ async function refresh(force){
  busy=false;
 }
 async function syncMsgs(){
- const sent=Object.keys(dirty),up=sent.map(id=>({c:dirty[id],id,u:Date.now(),d:msgs[id]})).filter(x=>x.d);
+ const sent=Object.keys(dirty),up=sent.map(id=>msgs[id]?{c:dirty[id],id,u:Date.now(),d:msgs[id]}:{c:dirty[id],id,u:Date.now(),del:1});
  const r=await api({action:'sync',since:cfg.trSince||0,rows:up});
  sent.forEach(id=>delete dirty[id]);cfg.trSince=r.now;
  (r.rows||[]).forEach(x=>{if(x.c==='fitness'){if(!x.del&&x.d&&x.d.date)msgs['fit-'+x.d.date]=Object.assign({c:'fitness'},x.d);return}if(x.c==='battery'){if(!x.del&&x.d&&x.d.date)msgs['bat-'+x.d.date]=Object.assign({c:'battery'},x.d);return}if(x.c!=='coach'&&x.c!=='blocks')return;if(x.del)delete msgs[x.id];else msgs[x.id]=Object.assign({c:x.c},x.d)});
@@ -295,6 +295,7 @@ const bat=d=>msgs['bat-'+d];
 const band=p=>p>=70?['Good to go','Train as planned.']:p>=50?['Fine. Keep easy days easy','Do the plan, no extras.']:p>=35?['Low. Keep today easy','Hard work becomes easy today. The coach will suggest changes.']:['Very low. Rest or go short','Rest, or 30 minutes easy and some mobility.'];
 const tmS=s=>{const d=new Date(s);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const tm=s=>{const d=new Date(s);return (d.toDateString()===new Date().toDateString()?'':DN[(d.getDay()+6)%7]+' ')+tmS(s)};
+const clearCoach=()=>{Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist();render();syncMsgs().then(persist).catch(()=>{})};
 function render(){
  document.body.classList.remove('dragging');
  scr.innerHTML=st.tab==='week'?(st.mode==='month'?monthV():weekV()):st.tab==='coach'?coachV():st.tab==='fitness'?fitnessV():seasonV();
@@ -366,7 +367,7 @@ function coachV(){
    ${(m.changes||[]).map(c=>`<div class="ln"><span class="k" style="padding-top:2px">${c.date?DN[(D(c.date).getDay()+6)%7]:''}</span><div>${esc(c.what)}: <s>${esc(c.from)}</s><b>${esc(c.to)}</b>${c.why?`<span class="sub">${esc(c.why)}</span>`:''}</div></div>`).join('')}
    ${m.text?`<div style="padding-top:8px;border-top:1px solid var(--line)">${esc(m.text)}</div>`:''}${m.load?`<div class="sub" style="margin-top:6px">${esc(m.load)}</div>`:''}</div>`}
   return `<div style="max-width:86%"><div style="font-size:13.5px;line-height:1.45">${esc(m.text)}</div><div class="ts">Coach · ${tm(m.at)}</div></div>`};
- return `<div class="hd"><div><div class="t">Coach</div></div><button type="button" class="pill" id="rev">Review now</button></div>
+ return `<div class="hd"><div><div class="t">Coach</div></div><div class="row" style="gap:6px"><button type="button" class="pill" id="clr">Clear</button><button type="button" class="pill" id="rev">Review now</button></div></div>
  <div class="thread" id="thr">${st.typing?'':''}${list.length?list.map(msgH).join('')+(st.typing?'<div class="sub" style="font-size:13px">Coach is typing…</div>':''):''}</div>
  <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['Slept bad','Out late','Sore','Sick','Trip'].map(x=>`<button type="button" data-chk="${x}" style="height:34px;font-size:11.5px;box-shadow:none;background:var(--s1)">${x}</button>`).join('')}</div>
  <form class="row" id="msgf" style="gap:6px;background:var(--s1);border-radius:14px;padding:5px 5px 5px 4px"><label for="msg" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message the coach</label><input id="msg" placeholder="Tell the coach anything" autocomplete="off" style="border:0;background:transparent;padding:6px 10px"><button type="submit" class="go" style="width:34px;height:34px;border-radius:10px;flex:none;font-weight:800" aria-label="Send">↑</button></form>`;
@@ -586,6 +587,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-apply],[data-keep]')){const id=b.dataset.apply||b.dataset.keep,acc=!!b.dataset.apply;b.disabled=true;b.textContent=acc?'Changing…':'Keeping…';
   try{const r=await api({action:'coachApply',id,accept:acc});msgs[id]=Object.assign({c:'coach'},r.msg);persist();toast(acc?'Done. Your week is updated.':'Kept the plan.');await refresh()}catch(err){toast('Could not reach Google: '+err.message)}render();return}
  if(b=q('[data-undo]')){const m=msgs[b.dataset.undo];if(!m)return;try{await api({action:'planMove',days:m.undo});m.undone=1;dirty[m.id]='coach';persist();toast('Changes undone.');refresh()}catch(err){toast('Could not undo: '+err.message)}return}
+ if(q('#clr')){open(`<div class="t" style="font-size:20px">Clear coach history?</div><div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn go" data-clear>Clear</button></div>`);return}
  if(b=q('#rev')){b.disabled=true;b.textContent='Reviewing…';
   try{const r=await api({action:'coach',mode:'review',today:today()});msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist();await refresh();toast('Plan reviewed.')}
   catch(err){toast(err.message==='no key'?'The coach needs ANTHROPIC_KEY in your Apps Script properties.':/unknown action/.test(err.message)?'Paste the new Code.gs and deploy a new version to turn on Review.':err.message==='setup'?'Add your link and key in Week › ⚙.':'Review failed: '+err.message)}
@@ -596,6 +598,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventD
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
+ if(q('[data-clear]')){close();clearCoach();toast('Coach history cleared.');return}
  if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
  if(b=q('[data-gocoach]')){close();st.tab='coach';persist();render();return}
  if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
@@ -620,6 +623,7 @@ ovl.addEventListener('click',async e=>{
 /* ---------- start ---------- */
 render();
 if(!cfg.url||!cfg.token)setTimeout(()=>{if(!rows.length)settings()},300);
+if(!ls.get('tr-coach-clear-1',0)){ls.set('tr-coach-clear-1',1);Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist()}
 refresh();
 setInterval(()=>{if(document.visibilityState==='visible')refresh()},5*60e3);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ls.get('tr-at',0)>60e3)refresh()});
