@@ -453,6 +453,33 @@ function stravaState_() {
            last: p.getProperty('STRAVA_LAST') || '', error: p.getProperty('STRAVA_ERR') || '',
            hourly: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'syncStrava'; }) };
 }
+// Post-workout debrief: one line in Coach when a day's workout of one sport falls short of the plan.
+// Recent days only (today and the 2 before). One note per day + sport. Never proposes make-up volume.
+function debrief_(book, byDay, rows, tz) {
+  var plan = book.getSheets()[0], v = plan.getDataRange().getValues(), at = {};
+  for (var r = 2; r < v.length; r++) { var d0 = v[r][0]; at[d0 instanceof Date ? Utilities.formatDate(d0, tz, 'yyyy-MM-dd') : String(d0).slice(0, 10)] = v[r]; }
+  var kind = function (s) { s = String(s || ''); return /run/i.test(s) ? 'run' : /ride|bike|cycl/i.test(s) ? 'bike' : /swim/i.test(s) ? 'swim' : /yoga|mobility|stretch|pilates/i.test(s) ? 'yoga' : /weight|strength|upper|legs|lift|plyo|workout/i.test(s) ? 'lift' : ''; };
+  var cutoff = Utilities.formatDate(new Date(Date.now() - 2 * 864e5), tz, 'yyyy-MM-dd'), done = {};
+  rows.forEach(function (a) {
+    var day = a[0], k = kind(a[1]), key = day + '-' + k, pr = at[day];
+    if (!k || !pr || day < cutoff || done[key]) return; done[key] = 1;
+    var plan1 = null;
+    [[pr[26], pr[27], pr[28]], [pr[29], pr[30], pr[31]]].forEach(function (s) {
+      var sp = String(s[0] || '').split(/\s*\+\s*/), ti = String(s[1] || '').split(/\s+\|\s+/), mm = String(s[2] == null ? '' : s[2]).split('+');
+      sp.forEach(function (x, i) { if (!plan1 && kind(x) === k) plan1 = { title: String(ti[i] || ti[0] || '').trim(), min: Number(mm[i] || mm[0]) || 0 }; });
+    });
+    if (!plan1) return;
+    var mine = (byDay[day] || []).filter(function (x) { return kind(x[1]) === k; });
+    var min = mine.reduce(function (t, x) { return t + (Number(x[3]) || 0); }, 0), mi = mine.reduce(function (t, x) { return t + (Number(x[4]) || 0); }, 0);
+    var planMi = k === 'run' ? Number(pr[33]) || 0 : 0;
+    var short = planMi && mi ? mi < planMi * 0.95 : plan1.min ? min < plan1.min * 0.9 : false;
+    if (!short) return;
+    var id = 'd' + key; if (getDoc_('coach', id)) return;
+    var name = { run: 'Run', bike: 'Ride', swim: 'Swim', lift: 'Lift', yoga: 'Yoga' }[k];
+    var got = planMi && mi ? (Math.round(mi * 10) / 10) + ' of ' + planMi + ' mi' : Math.round(min) + ' of ' + plan1.min + ' min';
+    putDoc_('coach', id, { id: id, from: 'coach', kind: 'debrief', at: new Date().toISOString(), text: name + ': ' + got + '. No make-up needed. The rest of the week stays as planned.' });
+  });
+}
 function syncStravaInner_(p) {
   var tok = stravaToken_(), tz = Session.getScriptTimeZone();
   var book = SpreadsheetApp.openById(p.getProperty('PLAN_SHEET_ID') || PLAN_SHEET_ID);
@@ -502,6 +529,7 @@ function syncStravaInner_(p) {
       var mins = list.reduce(function (s, x) { return s + (Number(x[3]) || 0); }, 0);
       plan.getRange(rr, 5, 1, 6).setValues([[list.map(function (x) { return x[1]; }).join(' + '), list[0][2], Math.round(mins * 10) / 10, list[0][5], list[0][6], list[0][7]]]);
     });
+    try { debrief_(book, byDay, rows, tz); } catch (e) { p.setProperty('DEBRIEF_ERR', String(e).slice(0, 200)); }
   }
   p.setProperty('STRAVA_AFTER', String(newest));
   p.setProperty('STRAVA_LAST', new Date().toISOString());
@@ -580,9 +608,9 @@ function pushSpanish() {
 var COACH_RULES = [
  'You are DeVaughn\'s endurance coach. Plain, direct, practical. No jargon. Never cheerlead.',
  'Athlete: 32, Dallas. PRs 5K 17:05, half 1:22, marathon 2:59. ~17-20 run mi/wk now. Bike is weakest. Garmin says overreaching (Oct ~1 h/wk -> Nov 5.7-7.6 h). Blood donation Nov 28 2026: easy only until Dec 12; threshold from Dec 12; VO2 from Dec 19. Achilles/hip/knee history. No swimming until Jan 4 2027, then 1,000 m/wk +500 m/wk to 4,000.',
- 'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); Sep 29-Oct 25 2027 travel; Dec 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
+ 'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); travel Apr 3-5 2027 only (no other trips); Dec 12 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
  'Template: Mon rest. Tue AM track (speed/intervals; easy+strides until Dec 12), PM yoga. Wed AM easy bike, PM upper+core. Thu AM steady run, PM plyos+heavy legs. Fri AM (before 9) medium bike = bike quality day, easy if Sat is hard, PM upper B+core. Sat long run. Sun long bike (+brick last 8 wks before Little Elm).',
- 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 14 half sharpening; Apr 15-24 taper; Apr 25-May 10 transition; May 11-Aug 1 summer base; Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
+ 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening (5K time trial Dec 22; 10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 10 transition; May 11-Aug 1 summer base; Aug 2-Oct 17 marathon build; Oct 18-Nov 21 marathon specific; then taper.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
  'Talk like a person. Each change: what it was, what it is now, short reason.',
