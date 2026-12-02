@@ -306,7 +306,7 @@ function weekV(){
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
  ${b?`<button type="button" class="chip num" data-bat aria-label="Today's battery">${batt(b.pct)}${b.first?'~':''}${b.pct}%</button>`:''}</div>
- <div class="row sp" style="margin-top:-4px"><span class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ph.name)} · <span class="num">${hD.toFixed(1)} of ${hP.toFixed(1)} h</span></span><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
+ <div class="row sp" style="margin-top:-4px"><span></span><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span></div>
@@ -324,7 +324,7 @@ function monthV(){
   const run=l.filter(x=>x.kind==='run').reduce((a,x)=>a+(x.mi||0),0),lab=run?run+' mi':l.find(x=>x.kind==='bike')?hm(l.filter(x=>x.kind==='bike').reduce((a,x)=>a+x.min,0)):'';
   cells+=`<button type="button" class="md${D(d).getMonth()!==m?' out':''}${d===T?' today':''}" data-goto="${d}"><b>${D(d).getDate()}</b><span style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px">${l.map(x=>`<i style="height:${Math.max(3,x.min/150*30)}px;background:${HEX[x.kind]};opacity:${x.st==='done'?.45:1}"></i>`).join('')}</span><small>${lab}</small></button>`}
   h+=`<div class="mrow">${cells}<span class="num" style="align-self:center;font-size:11px;text-align:center">${tot?(tot/60).toFixed(1):''}</span></div>`}
- return h+`</div><div class="sub" style="text-align:center">Tap a day to open its week</div>`;
+ return h+`</div>`;
 }
 function coachV(){
  const T=today(),list=Object.values(msgs).filter(m=>m.c==='coach').sort((a,b)=>String(a.at).localeCompare(String(b.at)));
@@ -345,8 +345,8 @@ function coachV(){
    ${(m.changes||[]).map(c=>`<div class="ln"><span class="k" style="padding-top:2px">${c.date?DN[(D(c.date).getDay()+6)%7]:''}</span><div>${esc(c.what)}: <s>${esc(c.from)}</s><b>${esc(c.to)}</b>${c.why?`<span class="sub">${esc(c.why)}</span>`:''}</div></div>`).join('')}
    ${m.text?`<div style="padding-top:8px;border-top:1px solid var(--line)">${esc(m.text)}</div>`:''}${m.load?`<div class="sub" style="margin-top:6px">${esc(m.load)}</div>`:''}</div>`}
   return `<div style="max-width:86%"><div style="font-size:13.5px;line-height:1.45">${esc(m.text)}</div><div class="ts">Coach · ${tm(m.at)}</div></div>`};
- return `<div class="hd"><div><div class="t">Coach</div><div class="sub">${esc(f.name)} · week ${ph.wk} of ${ph.tot}</div></div><button type="button" class="pill" id="rev">Review now</button></div>
- <div class="thread" id="thr">${st.typing?'':''}${list.length?list.map(msgH).join('')+(st.typing?'<div class="sub" style="font-size:13px">Coach is typing…</div>':''):`<div class="sub" style="text-align:center;margin:auto">Tell the coach how you feel, or tap Review now. It also checks every night at midnight and every morning at 5:30.</div>`}</div>
+ return `<div class="hd"><div><div class="t">Coach</div></div><button type="button" class="pill" id="rev">Review now</button></div>
+ <div class="thread" id="thr">${st.typing?'':''}${list.length?list.map(msgH).join('')+(st.typing?'<div class="sub" style="font-size:13px">Coach is typing…</div>':''):''}</div>
  <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['Slept bad','Out late','Sore','Sick','Trip'].map(x=>`<button type="button" data-chk="${x}" style="height:34px;font-size:11.5px;box-shadow:none;background:var(--s1)">${x}</button>`).join('')}</div>
  <form class="row" id="msgf" style="gap:6px;background:var(--s1);border-radius:14px;padding:5px 5px 5px 4px"><label for="msg" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message the coach</label><input id="msg" placeholder="Tell the coach anything" autocomplete="off" style="border:0;background:transparent;padding:6px 10px"><button type="submit" class="go" style="width:34px;height:34px;border-radius:10px;flex:none;font-weight:800" aria-label="Send">↑</button></form>`;
 }
@@ -373,8 +373,8 @@ function seasonV(){
  const strip=PH.filter(p=>p[1]>=s0).map(p=>`<i style="position:absolute;left:${pos(p[0])}%;width:calc(${pos(p[1])-pos(p[0])}% - 2px);top:0;height:6px;border-radius:3px;background:${T>=p[0]&&T<=p[1]?'var(--ink)':'var(--s2)'}"></i>`).join('');
  const ticks=[0,3,6,9,12].map(n=>{const d=new Date(D(s0));d.setMonth(d.getMonth()+n);const x=pos(iso(d));return x<=100?`<span style="position:absolute;left:${x}%;top:11px;font-size:9.5px;color:var(--mu);transform:translateX(${x>92?'-100%':'0'})">${MON[d.getMonth()]}</span>`:''}).join('');
  const rc=d=>Math.max(0,Math.round((D(d)-D(T))/864e5));
- return `<div class="hd"><div><div class="t">Season</div><div class="sub">Now → BMW Marathon, Dec 2027</div></div></div>
- <div class="card" style="padding:12px 14px"><div class="k">Now · week ${ph.wk} of ${ph.tot}</div><div style="font:800 18px/1.25 Inter;letter-spacing:-.01em">${esc(ph.name)}</div><div class="sub phl" style="line-height:1.4">${esc(ph.line)}</div>${np?`<div class="sub">Next: ${esc(np[2])} from ${fmtD(np[0])}</div>`:''}
+ return `<div class="hd"><div><div class="t">Season</div></div></div>
+ <div class="card" style="padding:12px 14px"><div class="k">Now · week ${ph.wk} of ${ph.tot}</div><div style="font:800 18px/1.25 Inter;letter-spacing:-.01em">${esc(ph.name)}</div>${np?`<div class="sub">Next: ${esc(np[2])} from ${fmtD(np[0])}</div>`:''}
   <div class="phl" style="position:relative;height:26px;margin-top:10px">${strip}${ticks}</div></div>
  <div class="card" style="padding:10px 8px 6px;flex:1;min-height:120px;display:flex;flex-direction:column"><div class="row sp" style="padding:0 4px 2px;font-size:11px"><b style="font-size:12px">Last 12 weeks</b><span class="sub num" style="font-size:11px">${endH.toFixed(0)} h endurance · ${gymH.toFixed(0)} h gym · dots = effort</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="Last 12 weeks: endurance hours above the line, gym and yoga below, effort as a dotted line">${g}</svg></div>
  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${[['Little Elm 70.3','2027-03-14','Finish',''],['Tal Morrison','2027-04-24','1:18:30','5:59/mi'],['BMW Marathon','2027-12-12','2:45','6:18/mi']].map(([a,d,g2,p])=>`<div class="card" style="padding:8px 9px;border-radius:13px"><div class="sub" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a}</div><b class="num" style="font-size:18px">${rc(d)}d</b><div style="font-size:10.5px">${g2}${p?` · <span style="color:var(--run)">${p}</span>`:''}</div></div>`).join('')}</div>
@@ -417,15 +417,13 @@ function fitnessV(){
  const fw=300,fh=44,fy=v=>fh/2-v/40*(fh/2-3),fx=i=>i/(Math.max(1,form.length-1))*fw;
  const R4=[['5K',5000],['10K',10000],['Half',21097.5],['Full',42195]];
  const ph=predict(cur.v,21097.5),pf=predict(cur.v,42195);
- return `<div class="hd"><div><div class="t">Fitness</div><div class="sub">From your Strava runs</div></div></div>
+ return `<div class="hd"><div><div class="t">Fitness</div></div></div>
  <div class="card" style="padding:12px 12px 8px;flex:1;min-height:150px;display:flex;flex-direction:column"><div class="row sp" style="align-items:baseline"><div><div class="k">Race fitness (VDOT)</div><b class="num" style="font-size:34px;letter-spacing:-.02em">${cur.v.toFixed(1)}</b></div><div class="sub" style="text-align:right">best ${top.v.toFixed(1)}<br>${fmtD(top.d)}</div></div>
   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="VDOT over time with goal line">${g}</svg></div>
  <div class="card" style="padding:10px 12px"><div class="k">If you raced now</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px">${R4.map(([l,m])=>{const s3=predict(cur.v,m);return `<div><div class="sub" style="font-size:11px">${l}</div><b class="num" style="font-size:16px">${fmtT(s3)}</b><div class="sub num" style="font-size:10.5px">${fmtT(s3/(m/1609.34))}/mi</div></div>`}).join('')}</div>
   <div class="sub num" style="font-size:11.5px;margin-top:6px;line-height:1.5">Tal 1:18:30 needs <b style="color:var(--ink)">${gHalf.toFixed(1)}</b> (${fmtT(ph-4710)} to find) · BMW 2:45 needs <b style="color:var(--ink)">${gFull.toFixed(1)}</b></div></div>
- <div class="card" style="padding:10px 12px"><div class="row sp"><div><div class="k">Freshness</div><b style="font-size:17px">${word[0]}</b> <span class="sub">${word[1]}</span></div><b class="num" style="font-size:20px">${tsb>0?'+':''}${tsb.toFixed(0)}</b></div>
-  <svg viewBox="0 0 ${fw} ${fh}" style="width:100%;height:${fh}px;display:block;margin-top:4px" aria-label="Freshness, last 8 weeks"><line x1="0" x2="${fw}" y1="${fh/2}" y2="${fh/2}" stroke="#26282C"/><polyline points="${form.map((v,i)=>fx(i)+','+fy(v)).join(' ')}" fill="none" stroke="#A3E635" stroke-width="2"/></svg>
-  <div class="sub num" style="font-size:10.5px">Fitness ${ctl.toFixed(0)} · fatigue ${atl.toFixed(0)} · last 8 weeks</div></div>
- <div class="sub phl" style="font-size:10.5px;text-align:center">Not Garmin's VO2max: this is from your fastest Strava efforts (${esc(cur.f)}), all training runs, so it reads low. A race or time trial resets it.</div>`;
+ <div class="card" style="padding:10px 12px"><div class="row sp"><div><div class="k">Freshness</div><b style="font-size:17px">${word[0]}</b></div><b class="num" style="font-size:20px">${tsb>0?'+':''}${tsb.toFixed(0)}</b></div>
+  <svg viewBox="0 0 ${fw} ${fh}" style="width:100%;height:${fh}px;display:block;margin-top:4px" aria-label="Freshness, last 8 weeks"><line x1="0" x2="${fw}" y1="${fh/2}" y2="${fh/2}" stroke="#26282C"/><polyline points="${form.map((v,i)=>fx(i)+','+fy(v)).join(' ')}" fill="none" stroke="#A3E635" stroke-width="2"/></svg></div>`;
 }
 function batSheet(){
  const T=today(),b=bat(T);
@@ -439,7 +437,7 @@ function batSheet(){
  const wk=[...Array(7)].map((_,i)=>add(T,i-6));
  open(`<div class="row sp"><span class="k">${b.first?'First guess · sleep not in yet':'Checked '+tmS(b.at)+(b.sleepAt?' · sleep synced '+tmS(b.sleepAt):'')}</span><button type="button" class="sub" data-close style="padding:6px">Close</button></div>
  <div class="row" style="gap:10px"><b class="num" style="font-size:48px;line-height:1;letter-spacing:-.03em">${b.pct}%</b>${batt(b.pct,34,17)}</div>
- <div><b style="font-size:18px;color:${b.pct<50?'var(--warn)':'var(--ink)'}">${h}.</b><div class="sub" style="font-size:13.5px;line-height:1.5;margin-top:2px">${l}</div></div>
+ <div><b style="font-size:18px;color:${b.pct<50?'var(--warn)':'var(--ink)'}">${h}.</b></div>
  <div class="card" style="padding:2px 14px;background:var(--s2)">${why.map(([a,v,d,c])=>`<div class="why"><span class="sub" style="font-size:13px">${a}</span><b class="num" style="text-align:right">${esc(v)}</b><span></span><span class="num" style="font-size:11.5px;text-align:right;color:${c==='bad'?'var(--bad)':c==='warn'?'var(--warn)':'var(--mu)'}">${esc(d)}</span></div>`).join('')}</div>
  ${b.first?`<div><span class="lbl">How'd you sleep?</span><div class="chips" style="grid-template-columns:repeat(3,1fr)">${[['great','Great'],['ok','OK'],['rough','Rough']].map(([k,t])=>`<button type="button" data-sq="${k}">${t}</button>`).join('')}</div></div>`:''}
  <div><span class="lbl">Last 7 mornings</span><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:64px">${wk.map(d=>{const x=bat(d),v=x?x.pct:0;return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="num" style="font-size:10px;color:${d===T?'var(--ink)':'var(--mu)'}">${x?v:''}</span><i style="width:100%;height:${Math.max(2,v*.36)}px;border-radius:4px;background:${d===T?bcol(v):'var(--s2)'}"></i><span style="font-size:10px;color:${d===T?'var(--ink)':'var(--mu)'};font-weight:${d===T?700:400}">${DN[(D(d).getDay()+6)%7][0]}</span></div>`}).join('')}</div></div>
@@ -492,7 +490,6 @@ const redraw=()=>draft&&draft.add?drawAdd():drawEdit();
 function stackSheet(d,sl){
  const l=sessions().filter(w=>w.date===d&&w.slot===sl);
  open(`<div class="row sp"><b style="font:800 20px Inter,sans-serif">${DN[(D(d).getDay()+6)%7]} ${fmtD(d)} · ${sl}</b><button type="button" class="sub" data-close style="padding:10px">Close</button></div>
- <div class="sub">${l.length} workouts here. Tap one to move it to another day or to AM/PM.</div>
  <div style="display:flex;flex-direction:column;gap:6px">${l.map(w=>`<button type="button" class="stk" data-edit="${esc(w.id)}"><i style="width:10px;height:34px;border-radius:5px;background:${HEX[w.kind]};flex:none"></i><span style="flex:1"><b style="display:block">${esc(shortName(w.title))}</b><span class="sub">${tileVal(w)}${w.st==='done'?' · done ✓':''}</span></span><span class="sub">Move ›</span></button>`).join('')}</div>`);
 }
 function blockSheet(date){
