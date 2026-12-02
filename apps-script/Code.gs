@@ -39,7 +39,10 @@ function setup() {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.state === 'strava' && (p.code || p.error)) return stravaCallback_(p);
-  var res = p.payload ? (function () { try { var b = JSON.parse(p.payload); b.token = b.token || p.token; return handle_(b); } catch (x) { return handle_(p); } })() : handle_(p);
+  var b = null;
+  if (p.payload) { try { b = JSON.parse(p.payload); b.token = b.token || p.token; } catch (x) { b = null; } }
+  var res;
+  try { res = handle_(b || p); } catch (x) { res = out_({ ok: false, error: String(x && x.message || x).slice(0, 300) }); }
   // JSONP: lets the app read the reply even when a browser or network blocks cross-site fetch
   if (p.callback && /^[\w.$]+$/.test(p.callback)) {
     return ContentService.createTextOutput(p.callback + '(' + res.getContent() + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
@@ -49,7 +52,7 @@ function doGet(e) {
 function doPost(e) {
   var b = {};
   try { b = JSON.parse(e.postData.contents); } catch (x) {}
-  return handle_(b);
+  try { return handle_(b); } catch (x) { return out_({ ok: false, error: String(x && x.message || x).slice(0, 300) }); }
 }
 
 function handle_(b) {
@@ -294,8 +297,8 @@ function summarize_(b) {
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: 1500, messages: [{ role: 'user', content: prompt }] })
   });
-  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() };
-  var txt = JSON.parse(res.getContentText()).content[0].text;
+  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200) };
+  var txt = textOf_(res);
   var m = txt.match(/\{[\s\S]*\}/);
   var s = JSON.parse(m ? m[0] : txt);
   return { ok: true, summary: { date: s.date || b.date || '', topics: s.topics || [], todos: s.todos || [] } };
@@ -320,7 +323,7 @@ function image_(b) {
       messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: b.mime || 'image/jpeg', data: b.b64 } }, { type: 'text', text: prompt }] }] })
   });
   if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 160) };
-  var txt = JSON.parse(res.getContentText()).content[0].text, m = txt.match(/\{[\s\S]*\}/);
+  var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/);
   var o = JSON.parse(m ? m[0] : txt);
   return { ok: true, todos: (o.todos || []).slice(0, 5) };
 }
@@ -438,7 +441,7 @@ function stravaToken_() {
 function syncStrava() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('STRAVA_REFRESH')) { if (!p.getProperty('STRAVA_ERR')) p.setProperty('STRAVA_ERR', 'Not authorized yet: run connectStrava, open the link, click Authorize'); return 0; }
-  try { var n = syncStravaInner_(p); p.deleteProperty('STRAVA_ERR'); return n; }
+  try { var n = syncStravaInner_(p); p.deleteProperty('STRAVA_ERR'); try { fitnessNew_(p); } catch (e) { p.setProperty('FIT_ERR', String(e).slice(0, 200)); } return n; }
   catch (x) { p.setProperty('STRAVA_ERR', 'Sync failed: ' + String(x).slice(0, 300)); throw x; }
 }
 // Run this in the editor to see where the Strava link stands.
@@ -606,13 +609,38 @@ function coach_(b) {
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: 3000, system: COACH_RULES, messages: [{ role: 'user', content: ask }] })
   });
-  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() };
-  var txt = JSON.parse(res.getContentText()).content[0].text, m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
+  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200) };
+  var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
   var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
   if ((o.days || []).length) planMove_({ days: o.days });
   var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: b.mode || 'review', at: new Date().toISOString(), focus: o.focus || null, saw: o.saw || [], changes: o.changes || [], load: o.load || '', text: o.message || '', undo: before };
   sh.appendRow(['coach', id, Date.now(), Date.now(), JSON.stringify(msg)]);
   return { ok: true, msg: msg };
+}
+// Claude replies can start with a non-text block; join only the text blocks.
+function textOf_(res) { var j = JSON.parse(res.getContentText()); return (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('\n'); }
+// ---------- Fitness: VDOT from each new run's Strava best efforts (mile → marathon) ----------
+function vdot_(m, sec) { var t = sec / 60, v = m / t, vo2 = -4.6 + 0.182258 * v + 0.000104 * v * v, pc = 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t); return vo2 / pc; }
+function fitnessNew_(p) {
+  var book = SpreadsheetApp.openById(p.getProperty('PLAN_SHEET_ID') || PLAN_SHEET_ID), acts = book.getSheetByName('Activities'), tz = Session.getScriptTimeZone();
+  if (!acts || acts.getLastRow() < 2) return 0;
+  var done = []; try { done = JSON.parse(p.getProperty('FIT_DONE') || '[]'); } catch (e) {}
+  var n0 = Math.max(2, acts.getLastRow() - 40), rows = acts.getRange(n0, 1, acts.getLastRow() - n0 + 1, 10).getValues(), tok = null, count = 0;
+  var names = { 'Mile': 1, '2 mile': 1, '5k': 1, '10k': 1, '15k': 1, '10 mile': 1, 'Half-Marathon': 1, 'Marathon': 1 };
+  rows.forEach(function (x) {
+    var sid = String(x[9] || ''); if (!sid || !/run/i.test(String(x[1])) || done.indexOf(sid) >= 0 || count >= 6) return;
+    tok = tok || stravaToken_(); count++;
+    var r = UrlFetchApp.fetch('https://www.strava.com/api/v3/activities/' + sid, { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    done.push(sid);
+    if (r.getResponseCode() !== 200) return;
+    var a = JSON.parse(r.getContentText()), best = null;
+    (a.best_efforts || []).forEach(function (e) { if (!names[e.name] || !e.distance || !e.elapsed_time) return; var v = vdot_(e.distance, e.elapsed_time); if (!best || v > best.v) best = { v: v, from: e.name + ' ' + Math.floor(e.elapsed_time / 60) + ':' + ('0' + e.elapsed_time % 60).slice(-2) }; });
+    if (!best || best.v < 30) return;
+    var day = x[0] instanceof Date ? Utilities.formatDate(x[0], tz, 'yyyy-MM-dd') : String(x[0]).slice(0, 10), cur = getDoc_('fitness', day);
+    if (!cur || cur.vdot < best.v) putDoc_('fitness', day, { date: day, vdot: Math.round(best.v * 10) / 10, from: best.from });
+  });
+  p.setProperty('FIT_DONE', JSON.stringify(done.slice(-200)));
+  return count;
 }
 function addDays_(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function nightlyCoach() { coach_({ mode: 'nightly' }); }
@@ -708,8 +736,8 @@ function claude_(system, ask, max) {
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: max || 2000, system: system, messages: [{ role: 'user', content: ask }] })
   });
-  if (res.getResponseCode() !== 200) throw new Error('Claude ' + res.getResponseCode());
-  var txt = JSON.parse(res.getContentText()).content[0].text, m = txt.match(/\{[\s\S]*\}/);
+  if (res.getResponseCode() !== 200) throw new Error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/);
   return JSON.parse(m ? m[0] : txt);
 }
 var MORNING_RULES = 'Morning battery bands: 70+ as planned. 50-69 as planned, easy days truly easy, no extra reps. 35-49 lighten today: hard -> easy of equal or shorter length; steady run -> easy about -20%; plyos and heavy legs -> upper body + mobility; keep the weekend long run unless tomorrow also looks low. Under 35: rest or <=30 min easy + mobility. Moved work: never heavy legs within 24 h before a long run or 48 h before Tuesday track, no back-to-back hard days, never make up missed volume.';
