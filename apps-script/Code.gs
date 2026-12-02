@@ -586,7 +586,7 @@ var COACH_RULES = [
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
  'Talk like a person. Each change: what it was, what it is now, short reason.',
- 'STYLE (strict): Be brief. Lead with the decision. message: at most 2 short sentences. saw: at most 2 items, each under 8 words. why: under 8 words. Ask at most one question. Do not restate his data back to him, do not explain your rules (never say things like "nothing gets made up" or "no make-up volume"), do not mention Garmin, overreaching or load ratios unless he asks. Safety advice only when it matters, in one short clause.'
+ 'STYLE (strict): Be brief. Lead with the decision. message: at most 2 short sentences. saw: at most 2 items, each under 8 words. why: under 8 words. Ask at most one question. Do not restate his data back to him, do not explain your rules (never say things like "nothing gets made up" or "no make-up volume"), do not mention Garmin, overreaching or load ratios unless he asks. Safety advice only when it matters, in one short clause. Changes you propose are NOT applied until he taps Make the changes: phrase them as a suggestion ("I\'d move…", "Want to…?"), never as done.'
 ].join('\n');
 
 function coach_(b) {
@@ -615,8 +615,9 @@ function coach_(b) {
   var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
   var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
   noEarlySwim_(o.days);
-  if ((o.days || []).length) planMove_({ days: o.days });
-  var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: b.mode || 'review', at: new Date().toISOString(), focus: o.focus || null, saw: o.saw || [], changes: o.changes || [], load: o.load || '', text: o.message || '', undo: before };
+  // Never change the plan on its own: changes wait for "Make the changes".
+  var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: b.mode || 'review', at: new Date().toISOString(), focus: o.focus || null, saw: o.saw || [], changes: o.changes || [], load: o.load || '', text: o.message || '' };
+  if ((o.days || []).length) { msg.proposal = { days: o.days, before: before }; msg.state = 'pending'; }
   sh.appendRow(['coach', id, Date.now(), Date.now(), JSON.stringify(msg)]);
   return { ok: true, msg: msg };
 }

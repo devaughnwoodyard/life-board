@@ -329,7 +329,7 @@ function coachV(){
  const undoB=m=>(m.undo||[]).length&&!m.undone?`<button type="button" class="pill" data-undo="${esc(m.id)}">Undo</button>`:m.undone?'<span class="sub">Undone</span>':'';
  const msgH=m=>{
   if(m.from==='me')return `<div style="align-self:flex-end;max-width:84%;display:flex;flex-direction:column;align-items:flex-end"><div class="bub me">${esc(m.text)}</div><span class="ts">You · ${tm(m.at)}</span></div>`;
-  if(m.kind==='morning'||m.proposal){return `<div class="rev ask"><div class="row sp"><span class="k">${m.kind==='morning'?'Today':'Suggestion'} · ${tmS(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
+  if(m.kind==='morning'||m.proposal){return `<div class="rev ask"><div class="row sp"><span class="k">${m.kind==='morning'?'Today':m.kind==='review'?'Plan review':m.kind==='nightly'?'Nightly check':'Suggestion'} · ${tm(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
    <div style="margin:8px 0 4px;line-height:1.45">${esc(m.text)}</div>
    ${(m.changes||[]).map(c=>`<div class="ln"><span class="k" style="padding-top:2px">${esc(c.slot||'')}</span><div><s>${esc(c.from)}</s><b>${esc(c.to)}</b></div></div>`).join('')}
    ${m.note?`<div class="nt">${esc(m.note)}</div>`:''}
@@ -400,10 +400,9 @@ function fitV(){
 function fitnessV(){
  const T=today(),pts={};FSEED.forEach(([d,v,f])=>pts[d]={d,v,f});Object.values(msgs).filter(m=>m.c==='fitness'&&m.vdot).forEach(m=>{if(!pts[m.date]||pts[m.date].v<m.vdot)pts[m.date]={d:m.date,v:m.vdot,f:m.from}});
  const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a),top=P.reduce((a,b)=>b.v>a.v?b:a);
- const gHalf=VD(21097.5,4710),gFull=VD(42195,9900),goal=Math.max(gHalf,gFull),x0=D(P[0].d),x1=D(T),W=300,H=150,L=24,R=8,lo=Math.min(42,Math.floor(Math.min(...P.map(p=>p.v))-1)),hi=Math.ceil(goal+1);
+ const gHalf=VD(21097.5,4710),gFull=VD(42195,9900),goal=Math.max(gHalf,gFull),x0=D(P[0].d),x1=D(T),W=300,H=150,L=24,R=8,lo=Math.min(42,Math.floor(Math.min(...P.map(p=>p.v))-1)),hi=Math.ceil(Math.max(...P.map(p=>p.v))+3);
  const x=d=>L+(D(d)-x0)/(x1-x0)*(W-L-R),y=v=>6+(H-22)*(1-(v-lo)/(hi-lo));
  let g='';[lo,Math.round((lo+hi)/2),hi].forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(q)}" y2="${y(q)}" stroke="#26282C"/><text x="${L-3}" y="${y(q)+3}" font-size="9" text-anchor="end" fill="#8A8D95">${q}</text>`);
- g+=`<line x1="${L}" x2="${W-R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#F5B544" stroke-dasharray="4 3"/><text x="${W-R}" y="${y(goal)-4}" font-size="9" text-anchor="end" fill="#F5B544">goal ${goal.toFixed(0)}</text>`;
  [0,3,6,9].forEach(n=>{const d=new Date(x0);d.setMonth(d.getMonth()+n);d.setDate(1);const s2=iso(d);if(s2>T)return;g+=`<text x="${x(s2)}" y="${H-3}" font-size="8.5" text-anchor="middle" fill="#8A8D95">${MON[d.getMonth()]}</text>`});
  g+=`<polyline points="${P.map(p=>x(p.d)+','+y(p.v)).join(' ')}" fill="none" stroke="${HEX.run}" stroke-width="2"/>`+P.map(p=>`<circle cx="${x(p.d)}" cy="${y(p.v)}" r="${p===cur?4.5:2.8}" fill="${p===cur?'#EEEFF1':HEX.run}"/>`).join('');
  // freshness: fitness (42-day) vs fatigue (7-day) from daily training load
@@ -416,14 +415,14 @@ function fitnessV(){
  const R4=[['5K',5000],['10K',10000],['Half',21097.5],['Full',42195]];
  const ph=predict(cur.v,21097.5),pf=predict(cur.v,42195);
  return `<div class="hd"><div><div class="t">Fitness</div><div class="sub">From your Strava runs</div></div></div>
- <div class="card" style="padding:12px 12px 8px;flex:1;min-height:150px;display:flex;flex-direction:column"><div class="row sp" style="align-items:baseline"><div><div class="k">VO2max (VDOT)</div><b class="num" style="font-size:34px;letter-spacing:-.02em">${cur.v.toFixed(1)}</b></div><div class="sub" style="text-align:right">best ${top.v.toFixed(1)}<br>${fmtD(top.d)}</div></div>
+ <div class="card" style="padding:12px 12px 8px;flex:1;min-height:150px;display:flex;flex-direction:column"><div class="row sp" style="align-items:baseline"><div><div class="k">Race fitness (VDOT)</div><b class="num" style="font-size:34px;letter-spacing:-.02em">${cur.v.toFixed(1)}</b></div><div class="sub" style="text-align:right">best ${top.v.toFixed(1)}<br>${fmtD(top.d)}</div></div>
   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="VDOT over time with goal line">${g}</svg></div>
  <div class="card" style="padding:10px 12px"><div class="k">If you raced now</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px">${R4.map(([l,m])=>{const s3=predict(cur.v,m);return `<div><div class="sub" style="font-size:11px">${l}</div><b class="num" style="font-size:16px">${fmtT(s3)}</b><div class="sub num" style="font-size:10.5px">${fmtT(s3/(m/1609.34))}/mi</div></div>`}).join('')}</div>
   <div class="sub num" style="font-size:11.5px;margin-top:6px;line-height:1.5">Tal 1:18:30 needs <b style="color:var(--ink)">${gHalf.toFixed(1)}</b> (${fmtT(ph-4710)} to find) · BMW 2:45 needs <b style="color:var(--ink)">${gFull.toFixed(1)}</b></div></div>
  <div class="card" style="padding:10px 12px"><div class="row sp"><div><div class="k">Freshness</div><b style="font-size:17px">${word[0]}</b> <span class="sub">${word[1]}</span></div><b class="num" style="font-size:20px">${tsb>0?'+':''}${tsb.toFixed(0)}</b></div>
   <svg viewBox="0 0 ${fw} ${fh}" style="width:100%;height:${fh}px;display:block;margin-top:4px" aria-label="Freshness, last 8 weeks"><line x1="0" x2="${fw}" y1="${fh/2}" y2="${fh/2}" stroke="#26282C"/><polyline points="${form.map((v,i)=>fx(i)+','+fy(v)).join(' ')}" fill="none" stroke="#A3E635" stroke-width="2"/></svg>
   <div class="sub num" style="font-size:10.5px">Fitness ${ctl.toFixed(0)} · fatigue ${atl.toFixed(0)} · last 8 weeks</div></div>
- <div class="sub phl" style="font-size:10.5px;text-align:center">From your fastest Strava efforts (${esc(cur.f)}). Training runs read low; a race or time trial resets it.</div>`;
+ <div class="sub phl" style="font-size:10.5px;text-align:center">Not Garmin's VO2max: this is from your fastest Strava efforts (${esc(cur.f)}), all training runs, so it reads low. A race or time trial resets it.</div>`;
 }
 function batSheet(){
  const T=today(),b=bat(T);
