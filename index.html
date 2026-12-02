@@ -63,6 +63,8 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .tile .v{font:500 13px/1.25 Inter,sans-serif;opacity:.82;display:flex;justify-content:space-between;margin-top:1px}
 .tile.done{opacity:.42}
 .tile b,.tile .v{flex:none}
+.more{flex:1;min-height:18px;border-radius:9px;background:var(--s2);font:700 11px Inter,sans-serif;color:var(--ink);text-align:center}
+.stk{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--s2);text-align:left;width:100%}
 @media (max-width:380px){.tile b svg{display:none}}
 .dl .db{display:flex;align-items:center;gap:3px;margin-top:2px;font:600 9.5px Inter,sans-serif;color:var(--mu)}.dl .db.fc{opacity:.55}
 @media (max-height:700px){.tile{padding:3px 8px}.tile b{font-size:12.5px;line-height:1.15}.tile .v{font-size:11.5px;line-height:1.15}}
@@ -300,6 +302,7 @@ function weekV(){
   if(d>T&&run!=null){const prev=add(d,-1),ld=all.filter(w=>w.date===prev&&!w.extra).reduce((a,w)=>a+w.min*(LFk[w.kind]||.6),0);run=Math.max(15,Math.min(95,Math.round(run+14-ld*.2)));dayBat[d]={p:run,fc:1}}});
  const cell=(d,sl,rest)=>{const l=all.filter(w=>w.date===d&&w.slot===sl);
   if(!l.length)return `<button type="button" class="cell empty${rest&&sl==='AM'?' restc':''}" data-cell="${d}|${sl}" data-add="${d}|${sl}" aria-label="Add a workout on ${fmtD(d)} ${sl}">${rest?(sl==='AM'?'Rest':''):'+'}</button>`;
+  if(l.length>2)return `<div class="cell multi" data-cell="${d}|${sl}">${tile(l[0])}<button type="button" class="more" data-stack="${d}|${sl}">+${l.length-1} more · tap to move</button></div>`;
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
  ${b?`<button type="button" class="chip num" data-bat aria-label="Today's battery">${batt(b.pct)}${b.first?'~':''}${b.pct}%</button>`:''}</div>
@@ -486,6 +489,12 @@ function drawAdd(){const w=draft,ws=monday(w.date),isRun=w.kind==='run';
  <div class="chips" style="grid-template-columns:1fr 1fr">${['AM','PM'].map(s=>`<button type="button" data-sl="${s}" aria-pressed="${w.slot===s}">${s}</button>`).join('')}</div>
  <button type="button" class="btn go" data-addsave>Add workout</button>`)}
 const redraw=()=>draft&&draft.add?drawAdd():drawEdit();
+function stackSheet(d,sl){
+ const l=sessions().filter(w=>w.date===d&&w.slot===sl);
+ open(`<div class="row sp"><b style="font:800 20px Inter,sans-serif">${DN[(D(d).getDay()+6)%7]} ${fmtD(d)} · ${sl}</b><button type="button" class="sub" data-close style="padding:10px">Close</button></div>
+ <div class="sub">${l.length} workouts here. Tap one to move it to another day or to AM/PM.</div>
+ <div style="display:flex;flex-direction:column;gap:6px">${l.map(w=>`<button type="button" class="stk" data-edit="${esc(w.id)}"><i style="width:10px;height:34px;border-radius:5px;background:${HEX[w.kind]};flex:none"></i><span style="flex:1"><b style="display:block">${esc(shortName(w.title))}</b><span class="sub">${tileVal(w)}${w.st==='done'?' · done ✓':''}</span></span><span class="sub">Move ›</span></button>`).join('')}</div>`);
+}
 function blockSheet(date){
  const ws=monday(date),cur=blockOn(date);
  st.blk={type:'Travel',from:date,to:date,kit:['Hotel gym']};
@@ -550,6 +559,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-goto]')){st.week=monday(b.dataset.goto);st.mode='week';persist();render();return}
  if(b=q('[data-set]')){settings();return}
  if(b=q('[data-retry]')){if(loadErr==='setup')settings();else{toast('Loading…');refresh(true)}return}
+ if(b=q('[data-stack]')){const [d,sl]=b.dataset.stack.split('|');stackSheet(d,sl);return}
  if(b=q('.tile')){editSheet(b.dataset.id);return}
  if(b=q('[data-add]')){const [d,s]=b.dataset.add.split('|');addSheet(d,s);return}
  if(b=q('[data-bat]')){batSheet();return}
@@ -569,6 +579,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventD
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
+ if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
  if(b=q('[data-gocoach]')){close();st.tab='coach';persist();render();return}
  if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
  if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi')draft.min=Math.round(draft.mi*9);redraw();return}
