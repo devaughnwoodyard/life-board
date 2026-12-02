@@ -154,6 +154,8 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 <nav class="nav" id="nav" aria-label="Tabs"></nav>
 <div id="ovl"></div>
 <script>
+/* iOS home-screen apps can report a viewport shorter than the screen: size to the real screen */
+(function(){const fit=()=>{const sa=window.navigator.standalone||matchMedia('(display-mode: standalone)').matches;if(!sa)return;const portrait=innerHeight>=innerWidth,h=Math.max(innerHeight,portrait?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width));document.documentElement.style.height=h+'px';document.body&&(document.body.style.height=h+'px')};fit();addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300))})();
 {
 /* ---------- storage ---------- */
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
