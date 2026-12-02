@@ -128,6 +128,17 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .why{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 0;border-top:1px solid var(--line)}
 .why:first-child{border-top:0}
 .hc{background:#121315;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.pz{padding:8px;display:flex;flex-direction:column;gap:3px}
+.pp{display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:10px;align-items:center;padding:3px 6px 3px 2px;border-radius:6px}
+.pp>i{align-self:stretch;border-radius:3px}
+.pp b{display:block;font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp em{display:block;font:700 10.5px/1.2 Inter,sans-serif;font-style:normal;letter-spacing:.05em;text-transform:uppercase}
+.pp>span{text-align:right;font-size:11.5px;color:var(--mu);line-height:1.25;white-space:nowrap}.pp small{font-size:10.5px}
+.pp.now{background:#FF3B3014;box-shadow:inset 0 0 0 1.5px #FF3B30}.pp.now b{color:#FF3B30}
+.pr{display:flex;justify-content:space-between;align-items:center;min-height:28px;padding:0 10px;border-radius:6px;background:#FF3B30;color:#fff;flex:none}
+.pr b{font-size:13px;font-weight:800;letter-spacing:.02em}.pr span{font-size:12px;font-weight:700}
+.pr.soft{background:#24262B;color:var(--ink)}
+@media (max-height:700px){.pp{padding:1px 6px 1px 2px}.pp>span br,.pp small{display:none}.pz{gap:2px;padding:6px}.pp b{font-size:12.5px}.pp em{font-size:9.5px}.pr{min-height:24px}}
 .tl{position:relative;padding:12px 14px 12px 34px;display:flex;flex-direction:column;justify-content:space-between;gap:2px}
 .tl:before{content:"";position:absolute;left:18px;top:18px;bottom:18px;width:2px;background:var(--line)}
 .tr{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -380,12 +391,18 @@ function seasonV(){
  const Y={run:324.6,bike:41.8,swim:325,lift:62.6,yoga:14.0};
  rows.forEach(r=>{if(r.date<='2026-12-01'||r.date.slice(0,4)!==T.slice(0,4))return;(r.acts||[]).forEach(a=>{const k=ACT(String(a.sport||''));if(k==='run'||k==='bike')Y[k]+=Number(a.mi)||0;else if(k==='lift'||k==='yoga')Y[k]+=(Number(a.min)||0)/60;else if(k==='swim')Y.swim+=(Number(a.mi)||0)*1760})});
  if(T.slice(0,4)!=='2026')Object.keys(Y).forEach(k=>Y[k]=0);
- const L=PH.filter(p=>p[1]>=T).map(p=>({d:p[0],n:p[2],now:p===cur})).concat(RACE.filter(r=>r[1]>=T).map(r=>({d:r[1],n:r[0],race:1}))).sort((x,y)=>x.d.localeCompare(y.d)||(x.race?1:-1));
- return `<div class="hd"><div class="t">Season</div></div>
- <div class="hc tl" style="flex:1;min-height:0">${L.map(x=>`<div class="tr${x.now?' now':''}${x.race?' race':''}"><i></i><b>${esc(x.n)}</b><span class="num">${fmtD(x.d)}</span></div>`).join('')}</div>
+ const end=add(T,183),wk=(a,b)=>Math.max(1,Math.round((D(b)-D(a)+864e5)/6048e5));
+ const TY=n=>/recovery|transition/i.test(n)?'Recovery':/taper/i.test(n)?'Taper':/specific|sharpen/i.test(n)?'Peak':/build/i.test(n)?'Build':'Base';
+ const TC={Recovery:'#8A8D95',Base:'#22B8A7',Build:'#3D8BFD',Peak:'#F5B544',Taper:'#A3E635'};
+ const L=PH.filter(p=>p[1]>=T&&p[0]<=end).map(p=>{const a=p[0]<T&&p===cur?p[0]:p[0],b=p[1]>end?end:p[1];return {d:a,e:b,n:p[2],now:p===cur,w:wk(a,b),ty:TY(p[2])}})
+  .concat(RACE.filter(r=>r[1]>=T&&r[1]<=end).map(r=>({d:r[1],n:r[0],race:1}))).sort((x,y)=>x.d.localeCompare(y.d)||(x.race?1:-1));
+ const ph=phase(T),rc=d=>Math.max(0,Math.round((D(d)-D(T))/864e5));
+ return `<div class="hd"><div class="t">Season</div><span class="sub num">${fmtD(T)} – ${fmtD(end)}</span></div>
+ <div class="hc pz" style="flex:1;min-height:0">${L.map(x=>x.race?`<div class="pr${x.n.includes('Steph')?' soft':''}"><b>${esc(x.n)}</b><span class="num">${fmtD(x.d)} · ${rc(x.d)}d</span></div>`
+  :`<div class="pp${x.now?' now':''}" style="flex:${x.w} 1 0"><i style="background:${TC[x.ty]}"></i><div><b>${esc(x.n)}</b><em style="color:${TC[x.ty]}">${x.ty}${x.now?` · wk ${ph.wk}/${ph.tot}`:''}</em></div><span class="num">${fmtD(x.d)} – ${fmtD(x.e)}<br><small>${x.w} wk</small></span></div>`).join('')}</div>
  <div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run',Y.run,'mi'],['bike','Bike',Y.bike,'mi'],['swim','Swim',Y.swim,'yd'],['lift','Lift',Y.lift,'h'],['yoga','Yoga',Y.yoga,'h']].map(([k,l,v,u])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(v)}</b><small> ${u}</small></div>`).join('')}</div></div>`;
 }
-const RACE=[['Little Elm 70.3','2027-03-14'],['Tal Morrison','2027-04-24'],['BMW Marathon','2027-12-12']];
+const RACE=[['BMW Half with Steph','2026-12-13'],['Little Elm 70.3','2027-03-14'],['Tal Morrison','2027-04-24'],['BMW Marathon','2027-12-12']];
 /* Fitness: VDOT from Strava best efforts (training efforts read low; races reset it) */
 const VD=(m,sec)=>{const t=sec/60,v=m/t,vo2=-4.6+0.182258*v+0.000104*v*v,pc=0.8+0.1894393*Math.exp(-0.012778*t)+0.2989558*Math.exp(-0.1932605*t);return vo2/pc};
 const predict=(V,m)=>{let lo=60,hi=36000;for(let i=0;i<50;i++){const x=(lo+hi)/2;VD(m,x)>V?lo=x:hi=x}return lo};
