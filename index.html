@@ -177,13 +177,12 @@ const PH=[['2026-11-30','2026-12-14','Aerobic recovery','Easy only. Absorb Novem
 ['2027-02-08','2027-02-28','70.3 race-specific','Race-pace long rides with brick runs. One continuous 1,900 m swim.'],
 ['2027-03-01','2027-03-14','70.3 taper','Volume down 40–60%, keep short race-pace pieces. Little Elm Mar 14.'],
 ['2027-03-15','2027-03-21','Recovery','Easy and short. No intensity for 4–5 days.'],
-['2027-03-22','2027-04-14','Half sharpening','Running speed: Tuesday track at 5K–3K pace, Thursday sub-threshold.'],
-['2027-04-15','2027-04-24','Half taper','Sharpen and freshen. Tal Morrison Apr 24: 5:59/mi.'],
+['2027-03-22','2027-04-11','Half sharpening','Running speed: Tuesday track at 5K–3K pace, Thursday sub-threshold.'],
+['2027-04-12','2027-04-24','Half taper','Sharpen and freshen. Tal Morrison Apr 24: 5:59/mi.'],
 ['2027-04-25','2027-05-10','Transition','Easy, unstructured. Fix niggles.'],
 ['2027-05-11','2027-08-01','Summer base','Run to 40–50 mi a week, bike endurance, heavy lifting. Main muscle-gain block.'],
-['2027-08-02','2027-09-28','Marathon build','50–60+ mi a week, long runs to 18–20 mi before the trip.'],
-['2027-09-29','2027-10-25','Travel maintenance','Hold fitness: 60–70% of mileage, one quality run and one long run a week.'],
-['2027-10-26','2027-11-21','Marathon specific','Long runs with 10–14 mi at 6:18/mi.'],
+['2027-08-02','2027-10-17','Marathon build','50–60+ mi a week, long runs to 18–20 mi, weekly threshold, half time trial in August.'],
+['2027-10-18','2027-11-21','Marathon specific','Long runs with 10–14 mi at 6:18/mi.'],
 ['2027-11-22','2027-12-14','Marathon taper','Strict taper, keep marathon-pace touches.']];
 const phase=s=>{for(const p of PH)if(s>=p[0]&&s<=p[1]){const wk=Math.floor((D(s)-D(p[0]))/6048e5)+1,tot=Math.max(1,Math.round((D(p[1])-D(p[0])+864e5)/6048e5));return {name:p[2],line:p[3],wk,tot,end:p[1]}}return {name:'Training',line:'',wk:1,tot:1}};
 const nextPhase=s=>PH.find(p=>p[0]>s);
