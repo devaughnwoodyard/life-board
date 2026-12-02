@@ -312,6 +312,7 @@ function render(){
  scr.innerHTML=st.tab==='week'?(st.mode==='month'?monthV():weekV()):st.tab==='coach'?coachV():st.tab==='fitness'?fitnessV():seasonV();
  document.getElementById('nav').innerHTML=[['week','Week'],['coach','Coach'],['fitness','Fitness'],['season','Season']].map(([k,l])=>`<button type="button" data-tab="${k}" ${st.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
  if(st.tab==='coach'){const t=document.getElementById('thr');if(t)t.scrollTop=t.scrollHeight}
+ if(st.tab==='fitness'){const g=document.getElementById('fsvg');if(g&&g.clientWidth){const h=Math.max(170,Math.min(460,Math.round(320*g.clientHeight/g.clientWidth)));if(Math.abs(h-FH)>6){FH=h;render()}}}
 }
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
@@ -423,6 +424,7 @@ function fitV(){
  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px 2px 0">${R4.map(([l,m])=>{const s3=predict(cur.v,m);return `<div><div class="sub" style="font-size:10px">${l}</div><b class="num" style="font-size:14px">${fmtT(s3)}</b><div class="sub num" style="font-size:10px">${fmtT(s3/(m/1609.34))}/mi</div></div>`}).join('')}</div>
  <div class="sub phl" style="font-size:10px;padding:4px 2px 0">Predictions from your fastest Strava efforts (${esc(cur.f)}). Training runs read low; a race or time trial resets it.</div>`;
 }
+let FH=200;
 function fitnessV(){
  const T=today(),pts={};FSEED.forEach(([d,v,f])=>pts[d]={d,v,f});Object.values(msgs).filter(m=>m.c==='fitness'&&m.vdot).forEach(m=>{if(!pts[m.date]||pts[m.date].v<m.vdot)pts[m.date]={d:m.date,v:m.vdot,f:m.from}});
  const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a);
@@ -440,7 +442,7 @@ function fitnessV(){
  const slp=wk.map(w=>{const q=days(w).map(bat).filter(b=>b&&b.sleep);return q.length?q.reduce((a,b)=>a+b.sleep,0)/q.length:null});
  const bt=wk.map((w,i)=>{if(i===11&&bT&&bT.pct!=null)return {v:bT.pct,est:0};const real=days(w).map(bat).filter(b=>b&&b.pct!=null);if(real.length)return {v:real.reduce((a,b)=>a+b.pct,0)/real.length,est:0};const ts=days(w).map(d=>tsbD[d]).filter(v=>v!=null);return ts.length?{v:Math.max(10,Math.min(95,65+ts.reduce((a,b)=>a+b,0)/ts.length*1.5)),est:1}:null});
  const ft=wk.map(w=>{const e=add(w,6)<=T?add(w,6):T;return ctlD[e]!=null?ctlD[e]:null});
- const W=320,H=200,L=6,R=34,top=10,bot=H-40,bw=(W-L-R)/12,X=i=>L+i*bw+bw/2,yb=v=>top+(bot-top)*(1-v/100),hMax=Math.max(6,Math.ceil(Math.max(...hrs.map(v=>v.reduce((a,b)=>a+b,0))))),hs=(bot-top)*.55/hMax;
+ const W=320,H=FH,L=6,R=34,top=10,bot=H-40,bw=(W-L-R)/12,X=i=>L+i*bw+bw/2,yb=v=>top+(bot-top)*(1-v/100),hMax=Math.max(6,Math.ceil(Math.max(...hrs.map(v=>v.reduce((a,b)=>a+b,0))))),hs=(bot-top)*.55/hMax;
  const fv=ft.filter(v=>v!=null),fLo=Math.min(...fv)-2,fHi=Math.max(...fv)+2,yf=v=>top+4+(bot-top)*.5*(1-(v-fLo)/(fHi-fLo||1));
  let g='';[25,50,75].forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${yb(q)}" y2="${yb(q)}" stroke="#202226"/>`);
  hrs.forEach((v,i)=>{let b=0;K.forEach((k,j)=>{const h=v[j];if(!h)return;g+=`<rect x="${X(i)-bw*.32}" y="${bot-(b+h)*hs}" width="${bw*.64}" height="${Math.max(1,h*hs-1)}" rx="1.5" fill="${HEX[k]}" opacity=".55"/>`;b+=h});
@@ -457,7 +459,7 @@ function fitnessV(){
  return `<div class="hd"><div class="t">Fitness</div></div>
  <div class="hc" style="flex:1;min-height:0;padding:11px 12px;display:flex;flex-direction:column;gap:8px">
   <div class="row sp" style="align-items:flex-end"><div><div class="k">VDOT</div><b class="num" style="font-size:30px;letter-spacing:-.02em;line-height:1">${cur.v.toFixed(1)}</b></div><div class="row" style="gap:16px;text-align:right;align-items:flex-end"><div><div class="k">Fitness</div><b class="num" style="font-size:21px;line-height:1">${Math.round(ctl)}</b></div><div><div class="k">Battery</div><b class="num" style="font-size:21px;line-height:1;color:#4ADE80">${bT&&bT.pct!=null?bT.pct:'—'}</b></div></div></div>
-  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="Last 12 weeks: workouts, sleep, battery and fitness">${g}</svg>
+  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" id="fsvg" role="img" aria-label="Last 12 weeks: workouts, sleep, battery and fitness">${g}</svg>
   <div class="row" style="flex-wrap:wrap;gap:4px 12px;font:600 11px Inter,sans-serif;color:var(--mu)">${lg.map(([n,c,l])=>`<span class="row" style="gap:5px"><i style="width:${l?14:9}px;height:${l?3:9}px;border-radius:2px;background:${c}"></i>${n}</span>`).join('')}</div></div>
  <div class="hc" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px" class="k"><span></span><span>Now</span><span></span><span>Goal · VDOT</span></div>${R4.map(([l,m,gs])=>{const ps=predict(cur.v,m);return `<div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px"><b>${l}</b><b class="num" style="font-size:13.5px">${fmtT(ps)}</b><span style="height:7px;border-radius:4px;background:var(--s2);overflow:hidden"><i style="display:block;height:7px;border-radius:4px;width:${Math.min(100,gs/ps*100)}%;background:${HEX.run}"></i></span><span class="num" style="color:var(--mu);font-size:11.5px;white-space:nowrap">${fmtT(gs)} · <b style="color:var(--ink)">${VD(m,gs).toFixed(1)}</b></span></div>`}).join('')}</div>
  <div class="hc" style="padding:11px 13px"><div class="row sp" style="margin-bottom:9px"><div><div class="k">Freshness</div><b style="font-size:15px">${word}</b></div><b class="num" style="font-size:28px;letter-spacing:-.02em">${tsb>0?'+':tsb<0?'−':''}${Math.abs(tsb).toFixed(0)}</b></div>
@@ -641,6 +643,7 @@ ovl.addEventListener('click',async e=>{
 render();
 if(!cfg.url||!cfg.token)setTimeout(()=>{if(!rows.length)settings()},300);
 if(!ls.get('tr-coach-clear-1',0)){ls.set('tr-coach-clear-1',1);Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist()}
+addEventListener('resize',()=>{if(st.tab==='fitness')render()});
 refresh();
 setInterval(()=>{if(document.visibilityState==='visible')refresh()},5*60e3);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ls.get('tr-at',0)>60e3)refresh()});
