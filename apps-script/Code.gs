@@ -79,6 +79,7 @@ function handle_(b) {
     if (b.action === 'sleep') return out_(sleep_(b));
     if (b.action === 'battery') return out_({ ok: true, battery: morning_(b.date) });
     if (b.action === 'coachApply') return out_(coachApply_(b));
+    if (b.action === 'chat') return out_(chat_(b));
     return out_({ ok: false, error: 'unknown action' });
   } finally { lock.releaseLock(); }
 }
@@ -612,6 +613,7 @@ function coach_(b) {
   if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200) };
   var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
   var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
+  noEarlySwim_(o.days);
   if ((o.days || []).length) planMove_({ days: o.days });
   var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: b.mode || 'review', at: new Date().toISOString(), focus: o.focus || null, saw: o.saw || [], changes: o.changes || [], load: o.load || '', text: o.message || '', undo: before };
   sh.appendRow(['coach', id, Date.now(), Date.now(), JSON.stringify(msg)]);
@@ -641,6 +643,31 @@ function fitnessNew_(p) {
   });
   p.setProperty('FIT_DONE', JSON.stringify(done.slice(-200)));
   return count;
+}
+// No swimming in the plan before Jan 1, 2027 (his rule), whatever the model proposes.
+function noEarlySwim_(days) { (days || []).forEach(function (d) { if (String(d.date) >= '2027-01-01') return; ['am', 'pm'].forEach(function (k) { var c = d[k]; if (c && /swim/i.test(String(c[0]) + ' ' + String(c[1]))) d[k] = ['', '', '']; }); }); }
+
+// ---------- Live chat: every message gets a reply; plan changes come back as a suggestion card ----------
+var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-4 short plain sentences, like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027.';
+function chat_(b) {
+  var day = b.today || todayStr_(), text = String(b.text || '').slice(0, 2000);
+  if (!text) return { ok: false, error: 'empty' };
+  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -10) && r.date <= addDays_(day, 14); });
+  var msgs = docs_('coach').sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); }).slice(-20).map(function (m) { return { from: m.from, at: m.at, text: m.text, kind: m.kind, changes: m.changes, state: m.state }; });
+  var bat = getDoc_('battery', day), blocks = docs_('blocks').filter(function (x) { return !x.gone && x.to >= day; });
+  var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE MMM d, h:mm a');
+  var o = claude_(COACH_RULES + '\n' + MORNING_RULES + '\n' + CHAT_RULES, 'Now: ' + now + ' (today ' + day + ').\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done with HR): ' + JSON.stringify(win) +
+    '\nToday\'s battery: ' + JSON.stringify(bat || {}) + '\nBlocked days: ' + JSON.stringify(blocks) + '\nRecent conversation: ' + JSON.stringify(msgs) +
+    '\nHe just wrote: "' + text.replace(/"/g, "'") + '"' +
+    '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],"note":"where moved work goes / what stays (only with changes)"}', 1500);
+  noEarlySwim_(o.days);
+  var id = 'c' + Date.now(), msg = { id: id, from: 'coach', at: new Date().toISOString(), text: o.reply || 'Got it.' };
+  if ((o.days || []).length) {
+    var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : { date: d.date, am: ['', '', ''], pm: ['', '', ''], bail: '', mi: '' }; });
+    msg.kind = 'proposal'; msg.changes = o.changes || []; msg.note = o.note || ''; msg.proposal = { days: o.days, before: before }; msg.state = 'pending';
+  }
+  putDoc_('coach', id, msg);
+  return { ok: true, msg: msg };
 }
 function addDays_(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function nightlyCoach() { coach_({ mode: 'nightly' }); }
@@ -748,6 +775,7 @@ function morningCoach_(day, doc) {
     '\nPropose changes for today (and where dropped work goes, if anywhere). Do not change anything if the plan already fits the battery.' +
     '\nReply with JSON only: {"text":"one plain sentence of why, with the real numbers","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old with distance/time","to":"new with distance/time"}],' +
     '"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.');
+  noEarlySwim_(o.days);
   if (!(o.days || []).length) return null;
   var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
   var id = 'c' + Date.now(), msg = { id: id, from: 'coach', kind: 'morning', at: new Date().toISOString(), battery: doc.pct, text: o.text || '', changes: o.changes || [], note: o.note || '', proposal: { days: o.days, before: before }, state: 'pending' };

@@ -322,7 +322,7 @@ function coachV(){
  const undoB=m=>(m.undo||[]).length&&!m.undone?`<button type="button" class="pill" data-undo="${esc(m.id)}">Undo</button>`:m.undone?'<span class="sub">Undone</span>':'';
  const msgH=m=>{
   if(m.from==='me')return `<div style="align-self:flex-end;max-width:84%;display:flex;flex-direction:column;align-items:flex-end"><div class="bub me">${esc(m.text)}</div><span class="ts">You · ${tm(m.at)}</span></div>`;
-  if(m.kind==='morning'){const b=bat(String(m.at).slice(0,10));return `<div class="rev ask"><div class="row sp"><span class="k">Today · ${tmS(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
+  if(m.kind==='morning'||m.proposal){return `<div class="rev ask"><div class="row sp"><span class="k">${m.kind==='morning'?'Today':'Suggestion'} · ${tmS(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
    <div style="margin:8px 0 4px;line-height:1.45">${esc(m.text)}</div>
    ${(m.changes||[]).map(c=>`<div class="ln"><span class="k" style="padding-top:2px">${esc(c.slot||'')}</span><div><s>${esc(c.from)}</s><b>${esc(c.to)}</b></div></div>`).join('')}
    ${m.note?`<div class="nt">${esc(m.note)}</div>`:''}
@@ -336,7 +336,7 @@ function coachV(){
    ${m.text?`<div style="padding-top:8px;border-top:1px solid var(--line)">${esc(m.text)}</div>`:''}${m.load?`<div class="sub" style="margin-top:6px">${esc(m.load)}</div>`:''}</div>`}
   return `<div style="max-width:86%"><div style="font-size:13.5px;line-height:1.45">${esc(m.text)}</div><div class="ts">Coach · ${tm(m.at)}</div></div>`};
  return `<div class="hd"><div><div class="t">Coach</div><div class="sub">${esc(f.name)} · week ${ph.wk} of ${ph.tot}</div></div><button type="button" class="pill" id="rev">Review now</button></div>
- <div class="thread" id="thr">${list.length?list.map(msgH).join(''):`<div class="sub" style="text-align:center;margin:auto">Tell the coach how you feel, or tap Review now. It also checks every night at midnight and every morning at 5:30.</div>`}</div>
+ <div class="thread" id="thr">${st.typing?'':''}${list.length?list.map(msgH).join('')+(st.typing?'<div class="sub" style="font-size:13px">Coach is typing…</div>':''):`<div class="sub" style="text-align:center;margin:auto">Tell the coach how you feel, or tap Review now. It also checks every night at midnight and every morning at 5:30.</div>`}</div>
  <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['Slept bad','Out late','Sore','Sick','Trip'].map(x=>`<button type="button" data-chk="${x}" style="height:34px;font-size:11.5px;box-shadow:none;background:var(--s1)">${x}</button>`).join('')}</div>
  <form class="row" id="msgf" style="gap:6px;background:var(--s1);border-radius:14px;padding:5px 5px 5px 4px"><label for="msg" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message the coach</label><input id="msg" placeholder="Tell the coach anything" autocomplete="off" style="border:0;background:transparent;padding:6px 10px"><button type="submit" class="go" style="width:34px;height:34px;border-radius:10px;flex:none;font-weight:800" aria-label="Send">↑</button></form>`;
 }
@@ -522,7 +522,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-bat]')){batSheet();return}
  if(b=q('[data-chk]')){const t=b.dataset.chk;if(t==='Trip'){blockSheet(today());return}addMsg({from:'me',kind:'checkin',text:t});
   if(t==='Slept bad')api({action:'sleep',quality:'rough',date:today()}).then(r=>{if(r.battery){msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist()}refresh()}).catch(()=>{});
-  toast(t==='Out late'?'Got it. The coach will look at your sleep in the morning.':'Sent. The coach takes it into account.');return}
+  chatSend(t);return}
  if(b=q('[data-apply],[data-keep]')){const id=b.dataset.apply||b.dataset.keep,acc=!!b.dataset.apply;b.disabled=true;b.textContent=acc?'Changing…':'Keeping…';
   try{const r=await api({action:'coachApply',id,accept:acc});msgs[id]=Object.assign({c:'coach'},r.msg);persist();toast(acc?'Done. Your week is updated.':'Kept the plan.');await refresh()}catch(err){toast('Could not reach Google: '+err.message)}render();return}
  if(b=q('[data-undo]')){const m=msgs[b.dataset.undo];if(!m)return;try{await api({action:'planMove',days:m.undo});m.undone=1;dirty[m.id]='coach';persist();toast('Changes undone.');refresh()}catch(err){toast('Could not undo: '+err.message)}return}
@@ -531,7 +531,8 @@ scr.addEventListener('click',async e=>{
   catch(err){toast(err.message==='no key'?'The coach needs ANTHROPIC_KEY in your Apps Script properties.':/unknown action/.test(err.message)?'Paste the new Code.gs and deploy a new version to turn on Review.':err.message==='setup'?'Add your link and key in Week › ⚙.':'Review failed: '+err.message)}
   render();return}
 });
-document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventDefault();const i=document.getElementById('msg'),t=i.value.trim();if(!t)return;addMsg({from:'me',kind:'note',text:t});});
+async function chatSend(t){st.typing=true;render();try{const r=await api({action:'chat',text:t,today:today()});if(r.msg)msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist()}catch(err){toast(err.message==='setup'?'Add your link and key in Week › ⚙.':'Coach: '+err.message)}st.typing=false;render()}
+document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventDefault();const i=document.getElementById('msg'),t=i.value.trim();if(!t)return;addMsg({from:'me',kind:'note',text:t});chatSend(t);});
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
