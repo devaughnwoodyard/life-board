@@ -783,7 +783,8 @@ function installMorningTrigger() {
 // {action:'sleep', hours?, rhr?, hrv?, bb? (Garmin Body Battery 1-100), quality?: 'great'|'ok'|'rough', date?}: from the iPhone Shortcut or the app
 function sleep_(b) {
   var day = b.date || todayStr_(), doc = getDoc_('battery', day) || { date: day };
-  if (Number(b.hours) > 0) { doc.sleep = Math.round(Number(b.hours) * 100) / 100; doc.sleepAt = new Date().toISOString(); }
+  var hh = Number(b.hours); if (hh > 1440) hh = hh / 3600; else if (hh > 24) hh = hh / 60; // Shortcuts may send seconds or minutes
+  if (hh > 0) { doc.sleep = Math.round(hh * 100) / 100; doc.sleepAt = new Date().toISOString(); }
   if (Number(b.rhr) > 0) doc.rhr = Number(b.rhr);
   if (Number(b.hrv) > 0) doc.hrv = Number(b.hrv);
   if (b.quality) doc.quality = String(b.quality);
