@@ -117,6 +117,15 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .lbl{font:600 10.5px Inter,sans-serif;letter-spacing:.06em;color:var(--mu);text-transform:uppercase;display:block;margin-bottom:6px}
 .why{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 0;border-top:1px solid var(--line)}
 .why:first-child{border-top:0}
+.hc{background:#121315;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.tl{position:relative;padding:12px 14px 12px 34px;display:flex;flex-direction:column;justify-content:space-between;gap:2px}
+.tl:before{content:"";position:absolute;left:18px;top:18px;bottom:18px;width:2px;background:var(--line)}
+.tr{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tr i{position:absolute;left:-21px;top:4px;width:10px;height:10px;border-radius:50%;background:#121315;box-shadow:0 0 0 2px var(--mu)}
+.tr b{font-size:13.5px;font-weight:600}.tr span{font-size:12px;color:var(--mu);white-space:nowrap}
+.tr.race i{background:var(--ink);box-shadow:0 0 0 2px var(--ink)}.tr.race b{font-weight:800}
+.tr.now i{background:#FF3B30;box-shadow:0 0 0 2px #FF3B30}.tr.now b{color:#FF3B30;font-size:16px;font-weight:800}
+@media (max-height:700px){.tr b{font-size:12.5px}.tr.now b{font-size:14.5px}}
 </style>
 </head>
 <body>
@@ -354,32 +363,16 @@ function coachV(){
 const BASE={'2026-09-07':[1.9,0,0,.5,.2],'2026-09-14':[1.9,0,0,1.8,.3],'2026-09-21':[2.1,.4,0,0,.6],'2026-09-28':[.2,.6,0,.5,.3],'2026-10-05':[.8,0,0,.4,.1],'2026-10-12':[.5,0,0,0,0],'2026-10-19':[.4,0,0,0,.4],'2026-10-26':[1.2,0,0,0,0],'2026-11-02':[1.3,.9,.1,2,1.3],'2026-11-09':[3,.8,0,.8,.7],'2026-11-16':[3.6,1.3,0,2.8,0],'2026-11-23':[3.5,1.9,0,2.2,0]};
 const LF={run:1,bike:.8,swim:.9,lift:.6,yoga:.25};
 function seasonV(){
- const T=today(),ph=phase(T),np=nextPhase(T),K=['run','bike','swim','lift','yoga'];
- const w0=monday(T),weeks=[...Array(12)].map((_,i)=>add(w0,(i-12)*7));
- const data=weeks.map(w=>{const v=[0,0,0,0,0];let load=0,any=0;rows.forEach(r=>{if(r.date<w||r.date>add(w,6))return;(r.acts||[]).forEach(a=>{const k=ACT(String(a.sport||''));if(!k)return;any=1;const h=(Number(a.min)||0)/60;v[K.indexOf(k)]+=h;const hr=Number(a.hr)||0;load+=h*60*LF[k]*(hr>=155?1.4:hr>=145?1.2:1)})});
-  if(!any&&BASE[w]){BASE[w].forEach((h,j)=>{v[j]=h;load+=h*60*LF[K[j]]})}return {w,v,load}});
- const endH=data.reduce((a,d)=>a+d.v[0]+d.v[1]+d.v[2],0),gymH=data.reduce((a,d)=>a+d.v[3]+d.v[4],0);
- const W=300,H=172,L=22,R=26,bw=(W-L-R)/12,upMax=Math.max(6,Math.ceil(Math.max(...data.map(d=>d.v[0]+d.v[1]+d.v[2]))/2)*2),dnMax=Math.max(3,Math.ceil(Math.max(...data.map(d=>d.v[3]+d.v[4]))));
- const mid=Math.round((H-20)*upMax/(upMax+dnMax*.8)),su=(mid-12)/upMax,sd=(H-20-mid)/dnMax,lMax=Math.max(60,...data.map(d=>d.load));
- let g='';[[upMax,mid-upMax*su],[upMax/2,mid-upMax/2*su],[0,mid],[dnMax,mid+dnMax*sd]].forEach(([q,y])=>g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${q?'#26282C':'#4E5157'}"/><text x="${L-3}" y="${y+3}" font-size="9" text-anchor="end" fill="#8A8D95">${q}h</text>`);
- data.forEach((d,i)=>{const x=L+i*bw+bw*.16,ww=bw*.68;let b=0;[0,1,2].forEach(j=>{const h=d.v[j];if(!h)return;g+=`<rect x="${x}" y="${mid-(b+h)*su}" width="${ww}" height="${Math.max(1,h*su-1)}" rx="1.5" fill="${HEX[K[j]]}"/>`;b+=h});b=0;[3,4].forEach(j=>{const h=d.v[j];if(!h)return;g+=`<rect x="${x}" y="${mid+b*sd+1}" width="${ww}" height="${Math.max(1,h*sd-1)}" rx="1.5" fill="${HEX[K[j]]}"/>`;b+=h});if(i%2===0)g+=`<text x="${x+ww/2}" y="${H-3}" font-size="8.5" text-anchor="middle" fill="#8A8D95">${fmtD(d.w)}</text>`});
- const ye=l=>10+(mid-20)*(1-l/lMax),pts=data.map((d,i)=>[L+i*bw+bw/2,ye(d.load)]),pk=pts.reduce((a,p,i)=>p[1]<pts[a][1]?i:a,0);
- g+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#EEEFF1" stroke-width="1.4" stroke-dasharray="3 2"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.1" fill="#EEEFF1"/>`).join('');
- g+=`<text x="${L+3}" y="${mid-upMax*su+9}" font-size="8.5" font-weight="700" fill="#8A8D95">ENDURANCE ↑</text><text x="${L+3}" y="${H-15}" font-size="8.5" font-weight="700" fill="#8A8D95">GYM + YOGA ↓</text>`;
+ const T=today(),cur=PH.find(p=>T>=p[0]&&T<=p[1]);
  const Y={run:324.6,bike:41.8,swim:325,lift:62.6,yoga:14.0};
  rows.forEach(r=>{if(r.date<='2026-12-01'||r.date.slice(0,4)!==T.slice(0,4))return;(r.acts||[]).forEach(a=>{const k=ACT(String(a.sport||''));if(k==='run'||k==='bike')Y[k]+=Number(a.mi)||0;else if(k==='lift'||k==='yoga')Y[k]+=(Number(a.min)||0)/60;else if(k==='swim')Y.swim+=(Number(a.mi)||0)*1760})});
  if(T.slice(0,4)!=='2026')Object.keys(Y).forEach(k=>Y[k]=0);
- const end=PH[PH.length-1][1],s0=(PH.find(p=>T>=p[0]&&T<=p[1])||PH[0])[0],span=D(end)-D(s0),pos=d=>Math.max(0,Math.min(100,(D(d)-D(s0))/span*100));
- const strip=PH.filter(p=>p[1]>=s0).map(p=>`<i style="position:absolute;left:${pos(p[0])}%;width:calc(${pos(p[1])-pos(p[0])}% - 2px);top:0;height:6px;border-radius:3px;background:${T>=p[0]&&T<=p[1]?'var(--ink)':'var(--s2)'}"></i>`).join('');
- const ticks=[0,3,6,9,12].map(n=>{const d=new Date(D(s0));d.setMonth(d.getMonth()+n);const x=pos(iso(d));return x<=100?`<span style="position:absolute;left:${x}%;top:11px;font-size:9.5px;color:var(--mu);transform:translateX(${x>92?'-100%':'0'})">${MON[d.getMonth()]}</span>`:''}).join('');
- const rc=d=>Math.max(0,Math.round((D(d)-D(T))/864e5));
- return `<div class="hd"><div><div class="t">Season</div></div></div>
- <div class="card" style="padding:12px 14px"><div class="k">Now · week ${ph.wk} of ${ph.tot}</div><div style="font:800 18px/1.25 Inter;letter-spacing:-.01em">${esc(ph.name)}</div>${np?`<div class="sub">Next: ${esc(np[2])} from ${fmtD(np[0])}</div>`:''}
-  <div class="phl" style="position:relative;height:26px;margin-top:10px">${strip}${ticks}</div></div>
- <div class="card" style="padding:10px 8px 6px;flex:1;min-height:120px;display:flex;flex-direction:column"><div class="row sp" style="padding:0 4px 2px;font-size:11px"><b style="font-size:12px">Last 12 weeks</b><span class="sub num" style="font-size:11px">${endH.toFixed(0)} h endurance · ${gymH.toFixed(0)} h gym · dots = effort</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="Last 12 weeks: endurance hours above the line, gym and yoga below, effort as a dotted line">${g}</svg></div>
- <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${[['Little Elm 70.3','2027-03-14','Finish',''],['Tal Morrison','2027-04-24','1:18:30','5:59/mi'],['BMW Marathon','2027-12-12','2:45','6:18/mi']].map(([a,d,g2,p])=>`<div class="card" style="padding:8px 9px;border-radius:13px"><div class="sub" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a}</div><b class="num" style="font-size:18px">${rc(d)}d</b><div style="font-size:10.5px">${g2}${p?` · <span style="color:var(--run)">${p}</span>`:''}</div></div>`).join('')}</div>
- <div class="card" style="padding:9px 10px;border-radius:13px"><div class="k">${T.slice(0,4)} so far</div><div class="ytd" style="margin-top:4px">${[['run','Run',Y.run,'mi'],['bike','Bike',Y.bike,'mi'],['swim','Swim',Y.swim,'yd'],['lift','Lift',Y.lift,'h'],['yoga','Yoga',Y.yoga,'h']].map(([k,l,v,u])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(v)}</b><small> ${u}</small></div>`).join('')}</div></div>`;
+ const L=PH.filter(p=>p[1]>=T).map(p=>({d:p[0],n:p[2],now:p===cur})).concat(RACE.filter(r=>r[1]>=T).map(r=>({d:r[1],n:r[0],race:1}))).sort((x,y)=>x.d.localeCompare(y.d)||(x.race?1:-1));
+ return `<div class="hd"><div class="t">Season</div></div>
+ <div class="hc tl" style="flex:1;min-height:0">${L.map(x=>`<div class="tr${x.now?' now':''}${x.race?' race':''}"><i></i><b>${esc(x.n)}</b><span class="num">${fmtD(x.d)}</span></div>`).join('')}</div>
+ <div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run',Y.run,'mi'],['bike','Bike',Y.bike,'mi'],['swim','Swim',Y.swim,'yd'],['lift','Lift',Y.lift,'h'],['yoga','Yoga',Y.yoga,'h']].map(([k,l,v,u])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(v)}</b><small> ${u}</small></div>`).join('')}</div></div>`;
 }
+const RACE=[['Little Elm 70.3','2027-03-14'],['Tal Morrison','2027-04-24'],['BMW Marathon','2027-12-12']];
 /* Fitness: VDOT from Strava best efforts (training efforts read low; races reset it) */
 const VD=(m,sec)=>{const t=sec/60,v=m/t,vo2=-4.6+0.182258*v+0.000104*v*v,pc=0.8+0.1894393*Math.exp(-0.012778*t)+0.2989558*Math.exp(-0.1932605*t);return vo2/pc};
 const predict=(V,m)=>{let lo=60,hi=36000;for(let i=0;i<50;i++){const x=(lo+hi)/2;VD(m,x)>V?lo=x:hi=x}return lo};
@@ -402,45 +395,43 @@ function fitV(){
 }
 function fitnessV(){
  const T=today(),pts={};FSEED.forEach(([d,v,f])=>pts[d]={d,v,f});Object.values(msgs).filter(m=>m.c==='fitness'&&m.vdot).forEach(m=>{if(!pts[m.date]||pts[m.date].v<m.vdot)pts[m.date]={d:m.date,v:m.vdot,f:m.from}});
- const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a),top=P.reduce((a,b)=>b.v>a.v?b:a);
- const gHalf=VD(21097.5,4710),gFull=VD(42195,9900),goal=Math.max(gHalf,gFull),x0=D(P[0].d),x1=D(T),W=300,H=150,L=24,R=8,lo=Math.min(42,Math.floor(Math.min(...P.map(p=>p.v))-1)),hi=Math.ceil(Math.max(...P.map(p=>p.v))+3);
- const x=d=>L+(D(d)-x0)/(x1-x0)*(W-L-R),y=v=>6+(H-22)*(1-(v-lo)/(hi-lo));
- let g='';[lo,Math.round((lo+hi)/2),hi].forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(q)}" y2="${y(q)}" stroke="#26282C"/><text x="${L-3}" y="${y(q)+3}" font-size="9" text-anchor="end" fill="#8A8D95">${q}</text>`);
- [0,3,6,9].forEach(n=>{const d=new Date(x0);d.setMonth(d.getMonth()+n);d.setDate(1);const s2=iso(d);if(s2>T)return;g+=`<text x="${x(s2)}" y="${H-3}" font-size="8.5" text-anchor="middle" fill="#8A8D95">${MON[d.getMonth()]}</text>`});
- g+=`<polyline points="${P.map(p=>x(p.d)+','+y(p.v)).join(' ')}" fill="none" stroke="${HEX.run}" stroke-width="2"/>`+P.map(p=>`<circle cx="${x(p.d)}" cy="${y(p.v)}" r="${p===cur?4.5:2.8}" fill="${p===cur?'#EEEFF1':HEX.run}"/>`).join('');
- // freshness: fitness (42-day) vs fatigue (7-day) from daily training load
+ const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a);
+ const goal=Math.max(VD(21097.5,4710),VD(42195,9900));
+ // daily load -> fitness (42-day) and fatigue (7-day)
  const K=['run','bike','swim','lift','yoga'],load={};
  Object.entries(BASE).forEach(([w,v])=>{for(let i=0;i<7;i++)load[add(w,i)]=v.reduce((a,h,j)=>a+h*60*LF[K[j]],0)/7});
  rows.forEach(r=>{const a2=(r.acts||[]);if(!a2.length)return;load[r.date]=a2.reduce((a,c)=>{const k=ACT(String(c.sport||''));if(!k)return a;const hr=Number(c.hr)||0;return a+(Number(c.min)||0)*LF[k]*(hr>=155?1.4:hr>=145?1.2:1)},0)});
- let ctl=0,atl=0,form=[],tsbD={};for(let d='2026-09-07';d<=T;d=add(d,1)){const l=load[d]||0;ctl+=(l-ctl)/42;atl+=(l-atl)/7;tsbD[d]=ctl-atl;if(d>=add(T,-55))form.push(ctl-atl)}
- // 12-week overlay: hours (bars) + VDOT (line) + battery (real morning scores; estimated from fatigue before that, dashed)
- const ov=()=>{const w0=monday(T),wk=[...Array(12)].map((_,i)=>add(w0,(i-11)*7));
-  const hrs=wk.map(w=>{let h=0,any=0;rows.forEach(r=>{if(r.date<w||r.date>add(w,6))return;(r.acts||[]).forEach(a=>{any=1;h+=(Number(a.min)||0)/60})});return any?h:(BASE[w]?BASE[w].reduce((a,b)=>a+b,0):0)});
-  const vd=wk.map(w=>{const e=add(w,6),q=P.filter(p=>p.d<=e);return q.length?q[q.length-1].v:null});
-  const bt=wk.map(w=>{const real=[...Array(7)].map((_,i)=>bat(add(w,i))).filter(Boolean);if(real.length)return {v:real.reduce((a,b)=>a+b.pct,0)/real.length,est:0};
-   const ts=[...Array(7)].map((_,i)=>tsbD[add(w,i)]).filter(v=>v!=null);return ts.length?{v:Math.max(10,Math.min(95,65+ts.reduce((a,b)=>a+b,0)/ts.length*1.5)),est:1}:null});
-  const W2=300,H2=150,L2=22,R2=24,bw=(W2-L2-R2)/12,hMax=Math.max(4,Math.ceil(Math.max(...hrs))),yH=h=>H2-16-(H2-28)*h/hMax,vLo=Math.floor(Math.min(...vd.filter(Boolean))-2),vHi=Math.ceil(Math.max(...vd.filter(Boolean))+2),yV=v=>8+(H2-28)*(1-(v-vLo)/(vHi-vLo)),yB=v=>8+(H2-28)*(1-v/100),cx=i=>L2+i*bw+bw/2;
-  let o='';[0,hMax/2,hMax].forEach(q=>o+=`<line x1="${L2}" x2="${W2-R2}" y1="${yH(q)}" y2="${yH(q)}" stroke="#26282C"/><text x="${L2-3}" y="${yH(q)+3}" font-size="8.5" text-anchor="end" fill="#8A8D95">${q}h</text>`);
-  [0,50,100].forEach(q=>o+=`<text x="${W2-R2+3}" y="${yB(q)+3}" font-size="8.5" fill="#A3E635">${q}</text>`);
-  hrs.forEach((h,i)=>{o+=`<rect x="${L2+i*bw+bw*.18}" y="${yH(h)}" width="${bw*.64}" height="${Math.max(0,yH(0)-yH(h))}" rx="2" fill="#3A3C42"/>`;if(i%3===0)o+=`<text x="${cx(i)}" y="${H2-3}" font-size="8" text-anchor="middle" fill="#8A8D95">${fmtD(wk[i])}</text>`});
-  const seg=(arr,y,col,dash)=>{let d='';arr.forEach((v,i)=>{if(v==null)return;d+=(d?' L':'M')+cx(i)+' '+y(v)});return d?`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2"${dash?' stroke-dasharray="4 3"':''}/>`:''};
-  const bE=bt.map(b=>b?b.v:null),bR=bt.map(b=>b&&!b.est?b.v:null);
-  o+=seg(bE,yB,'#A3E635',1)+seg(bR,yB,'#A3E635',0)+seg(vd,yV,HEX.run,0);
-  vd.forEach((v,i)=>{if(v!=null)o+=`<circle cx="${cx(i)}" cy="${yV(v)}" r="2.4" fill="${HEX.run}"/>`});
-  const lv=vd[11];if(lv!=null)o+=`<text x="${cx(11)-6}" y="${yV(lv)-6}" font-size="9" font-weight="700" text-anchor="end" fill="${HEX.run}">${lv.toFixed(1)}</text>`;
-  return `<svg viewBox="0 0 ${W2} ${H2}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="Last 12 weeks: hours, VDOT and battery">${o}</svg>`};
- const tsb=ctl-atl,word=tsb>10?['Fresh','Good time to race or test.']:tsb>-10?['Balanced','Training is landing.']:tsb>-25?['Building','Carrying normal training fatigue.']:['Heavy fatigue','Back off before you push.'];
- const fw=300,fh=44,fy=v=>fh/2-v/40*(fh/2-3),fx=i=>i/(Math.max(1,form.length-1))*fw;
- const R4=[['5K',5000],['10K',10000],['Half',21097.5],['Full',42195]];
- const ph=predict(cur.v,21097.5),pf=predict(cur.v,42195);
- return `<div class="hd"><div><div class="t">Fitness</div></div></div>
- <div class="card" style="padding:12px 12px 8px;flex:1;min-height:150px;display:flex;flex-direction:column"><div class="row sp" style="align-items:baseline"><div><div class="k">Race fitness (VDOT)</div><b class="num" style="font-size:34px;letter-spacing:-.02em">${cur.v.toFixed(1)}</b></div><div class="sub" style="text-align:right">best ${top.v.toFixed(1)}<br>${fmtD(top.d)}</div></div>
-  <div class="row" style="gap:10px;font-size:10.5px;color:var(--mu);padding:2px 2px 0"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#3A3C42;vertical-align:-1px"></i> Hours</span><span><i style="display:inline-block;width:12px;height:3px;border-radius:2px;background:${HEX.run};vertical-align:2px"></i> VDOT</span><span><i style="display:inline-block;width:12px;height:3px;border-radius:2px;background:#A3E635;vertical-align:2px"></i> Battery</span><span style="margin-left:auto">12 weeks</span></div>
-  ${ov()}</div>
- <div class="card" style="padding:10px 12px"><div class="k">If you raced now</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px">${R4.map(([l,m])=>{const s3=predict(cur.v,m);return `<div><div class="sub" style="font-size:11px">${l}</div><b class="num" style="font-size:16px">${fmtT(s3)}</b><div class="sub num" style="font-size:10.5px">${fmtT(s3/(m/1609.34))}/mi</div></div>`}).join('')}</div>
-  <div class="sub num" style="font-size:11.5px;margin-top:6px;line-height:1.5">Tal 1:18:30 needs <b style="color:var(--ink)">${gHalf.toFixed(1)}</b> (${fmtT(ph-4710)} to find) · BMW 2:45 needs <b style="color:var(--ink)">${gFull.toFixed(1)}</b></div></div>
- <div class="card" style="padding:10px 12px"><div class="row sp"><div><div class="k">Freshness</div><b style="font-size:17px">${word[0]}</b></div><b class="num" style="font-size:20px">${tsb>0?'+':''}${tsb.toFixed(0)}</b></div>
-  <svg viewBox="0 0 ${fw} ${fh}" style="width:100%;height:${fh}px;display:block;margin-top:4px" aria-label="Freshness, last 8 weeks"><line x1="0" x2="${fw}" y1="${fh/2}" y2="${fh/2}" stroke="#26282C"/><polyline points="${form.map((v,i)=>fx(i)+','+fy(v)).join(' ')}" fill="none" stroke="#A3E635" stroke-width="2"/></svg></div>`;
+ let ctl=0,atl=0;const tsbD={},ctlD={};for(let d='2026-09-07';d<=T;d=add(d,1)){const l=load[d]||0;ctl+=(l-ctl)/42;atl+=(l-atl)/7;tsbD[d]=ctl-atl;ctlD[d]=ctl}
+ const tsb=ctl-atl,word=tsb>10?'Fresh':tsb>-10?'Balanced':tsb>-25?'Building':'Heavy fatigue',fpos=Math.max(2,Math.min(98,(tsb+40)/65*100));
+ const bT=bat(T);
+ // 12 weeks: hours by sport, sleep, battery (real, else estimated from freshness), fitness
+ const w0=monday(T),wk=[...Array(12)].map((_,i)=>add(w0,(i-11)*7)),days=w=>[...Array(7)].map((_,i)=>add(w,i)).filter(d=>d<=T);
+ const hrs=wk.map(w=>{const v=[0,0,0,0,0];let any=0;rows.forEach(r=>{if(r.date<w||r.date>add(w,6))return;(r.acts||[]).forEach(a=>{const k=ACT(String(a.sport||''));if(!k)return;any=1;v[K.indexOf(k)]+=(Number(a.min)||0)/60})});return any?v:(BASE[w]?BASE[w].slice():v)});
+ const slp=wk.map(w=>{const q=days(w).map(bat).filter(b=>b&&b.sleep);return q.length?q.reduce((a,b)=>a+b.sleep,0)/q.length:null});
+ const bt=wk.map((w,i)=>{if(i===11&&bT&&bT.pct!=null)return {v:bT.pct,est:0};const real=days(w).map(bat).filter(b=>b&&b.pct!=null);if(real.length)return {v:real.reduce((a,b)=>a+b.pct,0)/real.length,est:0};const ts=days(w).map(d=>tsbD[d]).filter(v=>v!=null);return ts.length?{v:Math.max(10,Math.min(95,65+ts.reduce((a,b)=>a+b,0)/ts.length*1.5)),est:1}:null});
+ const ft=wk.map(w=>{const e=add(w,6)<=T?add(w,6):T;return ctlD[e]!=null?ctlD[e]:null});
+ const W=320,H=200,L=6,R=34,top=10,bot=H-40,bw=(W-L-R)/12,X=i=>L+i*bw+bw/2,yb=v=>top+(bot-top)*(1-v/100),hMax=Math.max(6,Math.ceil(Math.max(...hrs.map(v=>v.reduce((a,b)=>a+b,0))))),hs=(bot-top)*.55/hMax;
+ const fv=ft.filter(v=>v!=null),fLo=Math.min(...fv)-2,fHi=Math.max(...fv)+2,yf=v=>top+4+(bot-top)*.5*(1-(v-fLo)/(fHi-fLo||1));
+ let g='';[25,50,75].forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${yb(q)}" y2="${yb(q)}" stroke="#202226"/>`);
+ hrs.forEach((v,i)=>{let b=0;K.forEach((k,j)=>{const h=v[j];if(!h)return;g+=`<rect x="${X(i)-bw*.32}" y="${bot-(b+h)*hs}" width="${bw*.64}" height="${Math.max(1,h*hs-1)}" rx="1.5" fill="${HEX[k]}" opacity=".55"/>`;b+=h});
+  const sv=slp[i];g+=sv!=null?`<rect x="${X(i)-bw*.42}" y="${bot+6}" width="${bw*.84}" height="16" rx="3" fill="${sv>=7.5?'#4ADE80':sv>=6.5?'#A3E635':'#F5B544'}"/><text x="${X(i)}" y="${bot+18}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#111">${sv.toFixed(1)}</text>`:`<rect x="${X(i)-bw*.42}" y="${bot+6}" width="${bw*.84}" height="16" rx="3" fill="#1C1D21"/>`;
+  if(i%3===0)g+=`<text x="${X(i)}" y="${H-4}" font-size="9" text-anchor="middle" fill="#8A8D95">${fmtD(wk[i])}</text>`});
+ const path=(arr,y)=>{let d='';arr.forEach((v,i)=>{if(v==null)return;d+=(d?' L':'M')+X(i).toFixed(1)+' '+y(v).toFixed(1)});return d};
+ const bE=bt.map(b=>b?b.v:null),bR=bt.map((b,i)=>b&&(!b.est||(bt[i+1]&&!bt[i+1].est&&i<11))?b.v:null);
+ g+=`<path d="${path(bE,yb)}" fill="none" stroke="#4ADE80" stroke-width="2.2" stroke-dasharray="4 3"/><path d="${path(bR,yb)}" fill="none" stroke="#4ADE80" stroke-width="2.4"/><path d="${path(ft,yf)}" fill="none" stroke="#EEEFF1" stroke-width="2.4" stroke-linejoin="round"/>`;
+ const lb=bE[11],lf=ft[11];
+ if(lb!=null)g+=`<circle cx="${X(11)}" cy="${yb(lb)}" r="4" fill="#4ADE80"/><text x="${X(11)+6}" y="${yb(lb)+4}" font-size="11" font-weight="800" fill="#4ADE80">${Math.round(lb)}</text>`;
+ if(lf!=null)g+=`<circle cx="${X(11)}" cy="${yf(lf)}" r="4" fill="#EEEFF1"/><text x="${X(11)+6}" y="${yf(lf)+4}" font-size="11" font-weight="800" fill="#EEEFF1">${Math.round(lf)}</text>`;
+ const R4=[['5K',5000,predict(goal,5000)],['10K',10000,predict(goal,10000)],['Half',21097.5,4710],['Full',42195,9900]];
+ const lg=[['Fitness','#EEEFF1',1],['Battery','#4ADE80',1],['Sleep','#A3E635',0],['Workouts',HEX.run,0]];
+ return `<div class="hd"><div class="t">Fitness</div></div>
+ <div class="hc" style="flex:1;min-height:0;padding:11px 12px;display:flex;flex-direction:column;gap:8px">
+  <div class="row sp" style="align-items:flex-end"><div><div class="k">VDOT</div><b class="num" style="font-size:30px;letter-spacing:-.02em;line-height:1">${cur.v.toFixed(1)}</b></div><div class="row" style="gap:16px;text-align:right;align-items:flex-end"><div><div class="k">Fitness</div><b class="num" style="font-size:21px;line-height:1">${Math.round(ctl)}</b></div><div><div class="k">Battery</div><b class="num" style="font-size:21px;line-height:1;color:#4ADE80">${bT&&bT.pct!=null?bT.pct:'—'}</b></div></div></div>
+  <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" role="img" aria-label="Last 12 weeks: workouts, sleep, battery and fitness">${g}</svg>
+  <div class="row" style="flex-wrap:wrap;gap:4px 12px;font:600 11px Inter,sans-serif;color:var(--mu)">${lg.map(([n,c,l])=>`<span class="row" style="gap:5px"><i style="width:${l?14:9}px;height:${l?3:9}px;border-radius:2px;background:${c}"></i>${n}</span>`).join('')}</div></div>
+ <div class="hc" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">${R4.map(([l,m,gs])=>{const ps=predict(cur.v,m);return `<div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px"><b>${l}</b><b class="num" style="font-size:13.5px">${fmtT(ps)}</b><span style="height:7px;border-radius:4px;background:var(--s2);overflow:hidden"><i style="display:block;height:7px;border-radius:4px;width:${Math.min(100,gs/ps*100)}%;background:${HEX.run}"></i></span><span class="num" style="color:var(--mu);font-size:11.5px">${fmtT(gs)}</span></div>`}).join('')}</div>
+ <div class="hc" style="padding:11px 13px"><div class="row sp" style="margin-bottom:9px"><div><div class="k">Freshness</div><b style="font-size:15px">${word}</b></div><b class="num" style="font-size:28px;letter-spacing:-.02em">${tsb>0?'+':tsb<0?'−':''}${Math.abs(tsb).toFixed(0)}</b></div>
+  <div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#F2785C,#F5B544 35%,#A3E635 62%,#4ADE80);position:relative"><i style="position:absolute;left:${fpos}%;top:-4px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px #121315"></i></div></div>`;
 }
 function batSheet(){
  const T=today(),b=bat(T);
