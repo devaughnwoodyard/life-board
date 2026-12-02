@@ -61,7 +61,11 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .tile{flex:1;min-height:0;border-radius:var(--r);padding:5px 9px 5px 10px;display:flex;flex-direction:column;justify-content:center;gap:1px;text-align:left;overflow:hidden;position:relative;touch-action:none;color:var(--ink)}
 .tile b{font:700 14px/1.2 Inter,sans-serif;letter-spacing:-.01em;white-space:normal;overflow-wrap:normal;display:flex;gap:6px;align-items:center}.tile b svg{flex:none;opacity:.85}
 .tile .v{font:500 13px/1.25 Inter,sans-serif;opacity:.82;display:flex;justify-content:space-between;margin-top:1px}
-.tile.done{opacity:.42}
+.tile.done:after{content:"";position:absolute;inset:0;background:rgba(12,13,15,.58);pointer-events:none}
+.tile.done .v{position:relative;z-index:1;opacity:1}.tile.done .v>span:first-child{opacity:.4}
+.ck{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;font:900 11px/1 Inter,sans-serif;flex:none}
+.ck.full{background:#22E06A;color:#06210F}
+.ck.part{background:#22E06A40;color:#A7F3C0;box-shadow:inset 0 0 0 1.5px #A7F3C0}
 .tile b,.tile .v{flex:none}
 .more{flex:1;min-height:18px;border-radius:9px;background:var(--s2);font:700 11px Inter,sans-serif;color:var(--ink);text-align:center}
 .stk{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--s2);text-align:left;width:100%}
@@ -208,6 +212,7 @@ function sessions(){
  });
  return out;
 }
+const hitT=w=>{if(!w.act||w.extra)return true;if(w.kind==='run'&&w.mi&&actMi(w))return actMi(w)>=w.mi*.95;return (Number(w.act.min)||0)>=w.min*.9};
 const actMi=w=>w.act&&Number(w.act.mi)?Number(w.act.mi):0;
 const tileVal=w=>w.st==='done'&&w.kind==='run'&&actMi(w)?actMi(w).toFixed(1)+' mi':w.kind==='run'&&w.mi?w.mi+' mi':w.st==='done'&&w.act?dur(Math.round(w.act.min)):dur(w.min);
 
@@ -291,7 +296,7 @@ function render(){
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
-const tile=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span><span>${w.st==='done'?'✓':w.st==='miss'?'missed':''}</span></span></button>`;
+const tile=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 function weekV(){
  const ws=st.week,days=[...Array(7)].map((_,i)=>add(ws,i)),T=today(),all=sessions().filter(w=>w.date>=ws&&w.date<=days[6]);
  const ph=phase(T>=ws&&T<=days[6]?T:ws);
