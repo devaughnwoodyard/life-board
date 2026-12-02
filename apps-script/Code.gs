@@ -758,8 +758,10 @@ function battery_(day) {
   if (doc.sleep && Number(doc.sleep) < 6) flags++;
   if (doc.rhr && rhrBase && Number(doc.rhr) - rhrBase >= 5) flags++;
   var yr = rows.filter(function (x) { return x.date === addDays_(day, -1); })[0], yl = yr && (yr.acts || []).length ? (yr.acts || []).map(function (a) { return a.name || a.sport; }).join(' + ') : 'Rest';
+  // Garmin Body Battery (typed in each morning) counts for half when he gives it
+  if (Number(doc.bb) > 0) { score = score * 0.5 + Number(doc.bb) * 0.5; if (Number(doc.bb) < 35) flags++; }
   doc.pct = Math.round(clamp_(score, 5, 99));
-  doc.first = !doc.sleep && !doc.quality;
+  doc.first = !doc.sleep && !doc.quality && !doc.bb;
   doc.flags = flags; doc.sleepUsual = Math.round(sleepUsual * 10) / 10; doc.rhrBase = rhrBase || null;
   doc.load7 = Math.round(hrs(1, 7) * 10) / 10; doc.loadUsual = Math.round(hrs(1, 28) / 4 * 10) / 10; doc.yesterday = yl;
   doc.at = doc.at || new Date().toISOString(); doc.updated = new Date().toISOString();
@@ -778,13 +780,14 @@ function installMorningTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'morningBattery') ScriptApp.deleteTrigger(t); });
   [5, 6, 7].forEach(function (h) { ScriptApp.newTrigger('morningBattery').timeBased().everyDays(1).atHour(h).nearMinute(30).create(); });
 }
-// {action:'sleep', hours?, rhr?, hrv?, quality?: 'great'|'ok'|'rough', date?}: from the iPhone Shortcut or the app
+// {action:'sleep', hours?, rhr?, hrv?, bb? (Garmin Body Battery 1-100), quality?: 'great'|'ok'|'rough', date?}: from the iPhone Shortcut or the app
 function sleep_(b) {
   var day = b.date || todayStr_(), doc = getDoc_('battery', day) || { date: day };
   if (Number(b.hours) > 0) { doc.sleep = Math.round(Number(b.hours) * 100) / 100; doc.sleepAt = new Date().toISOString(); }
   if (Number(b.rhr) > 0) doc.rhr = Number(b.rhr);
   if (Number(b.hrv) > 0) doc.hrv = Number(b.hrv);
   if (b.quality) doc.quality = String(b.quality);
+  if (Number(b.bb) > 0) doc.bb = Math.round(clamp_(Number(b.bb), 1, 100));
   putDoc_('battery', day, doc);
   return { ok: true, battery: morning_(day) };
 }
