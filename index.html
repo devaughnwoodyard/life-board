@@ -617,10 +617,11 @@ document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventD
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
+ if(q('[data-sleepskip]')){ls.set('tr-sleepask',today());close();return}
  if(q('[data-clear]')){close();clearCoach();toast('Coach history cleared.');return}
  if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
  if(b=q('[data-gocoach]')){close();st.tab='coach';persist();render();return}
- if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
+ if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(b.closest('[data-sleepask]')){ls.set('tr-sleepask',today());close();toast('Got it.')}else batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
  if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi')draft.min=Math.round(draft.mi*9);redraw();return}
  if(b=q('[data-dd]')){draft.title=document.getElementById('ttl').value;draft.date=b.dataset.dd;redraw();return}
  if(b=q('[data-sl]')){draft.title=document.getElementById('ttl').value;draft.slot=b.dataset.sl;redraw();return}
@@ -640,13 +641,26 @@ ovl.addEventListener('click',async e=>{
 });
 
 /* ---------- start ---------- */
+/* daily sleep prompt: first open of the day, until sleep is in, answered or skipped; expires at midnight */
+const SLEEP_SC='shortcuts://run-shortcut?name='+encodeURIComponent('Train Sleep');
+function sleepAsk(){
+ const T=today(),b=bat(T),cur=ovl.querySelector('[data-sleepask]');
+ const have=b&&(b.sleep||b.quality);
+ if(cur&&(cur.dataset.sleepask!==T||have)){close();if(have&&b.sleep)toast('Sleep in: '+Math.floor(b.sleep)+' h '+pad(Math.round(b.sleep%1*60))+' m.')}
+ if(have||!cfg.url||!cfg.token||ls.get('tr-sleepask','')===T||ovl.innerHTML)return;
+ open(`<div data-sleepask="${T}" style="display:flex;flex-direction:column;gap:12px"><div class="t" style="font-size:20px">Last night's sleep</div>
+ <a class="btn go" href="${SLEEP_SC}" style="display:grid;place-items:center;text-decoration:none">Pull from Apple Health</a>
+ <div class="chips" style="grid-template-columns:repeat(3,1fr)">${[['great','Great'],['ok','OK'],['rough','Rough']].map(([k,t])=>`<button type="button" data-sq="${k}">${t}</button>`).join('')}</div>
+ <button type="button" class="btn" data-sleepskip>Skip today</button></div>`);
+}
+
 render();
 if(!cfg.url||!cfg.token)setTimeout(()=>{if(!rows.length)settings()},300);
 if(!ls.get('tr-coach-clear-1',0)){ls.set('tr-coach-clear-1',1);Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist()}
 addEventListener('resize',()=>{if(st.tab==='fitness')render()});
-refresh();
+refresh().then(sleepAsk);
 setInterval(()=>{if(document.visibilityState==='visible')refresh()},5*60e3);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ls.get('tr-at',0)>60e3)refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;sleepAsk();const p=ovl.querySelector('[data-sleepask]')||Date.now()-ls.get('tr-at',0)>60e3?refresh():null;if(p)p.then(sleepAsk)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 window.__tr={sessions,setRows:r=>{rows=r;render()},render,st};
 }

@@ -24,9 +24,10 @@ One-time setup in Apps Script:
 2. Run `installMorningTrigger()` once from the editor. It runs at 5:30, 6:30 and 7:30.
 3. `ANTHROPIC_KEY` must be set in Script properties (the coach already uses it).
 
-Sleep data (optional but better): make an iPhone Shortcut automation on "When I stop an alarm" (or "Wake Up"):
-- Find Health Samples → Sleep Analysis, last 1 day → total hours asleep.
-- Find Health Samples → Resting Heart Rate, latest.
+Sleep data: the first time you open the app each day it asks for last night's sleep (until you answer, skip, or midnight).
+**Pull from Apple Health** runs a Shortcut named exactly `Train Sleep` (no automation needed):
+- Find Health Samples → Sleep Analysis, start date in the last 1 day, value is not In Bed and not Awake → sum the durations → hours.
+- Find Health Samples → Resting Heart Rate, latest 1.
 - Get Contents of URL: `<your Apps Script /exec link>?payload={"action":"sleep","token":"<your key>","hours":<hours>,"rhr":<rhr>}`
-
+Great / OK / Rough in the same prompt works without the Shortcut.
 Without the Shortcut, the 5:30 number is a "first guess" from load, and the battery screen asks "How'd you sleep?" (Great / OK / Rough).
