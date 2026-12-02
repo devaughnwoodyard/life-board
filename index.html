@@ -49,7 +49,8 @@ input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1)
 .dl b{font-size:16px;font-weight:700;color:var(--mu)}
 .gr.now{background:var(--s1);border-radius:13px;margin:-3px -6px;padding:3px 6px}
 .gr.now .dl span,.gr.now .dl b{color:var(--ink)}.gr.now .dl span{font-weight:700}
-.cell{display:flex;flex-direction:column;gap:4px;min-height:0;border-radius:var(--r)}
+.cell{display:flex;flex-direction:column;gap:4px;min-height:0;border-radius:var(--r);overflow:hidden}
+.cell.multi{gap:3px}.cell.multi .tile{flex-direction:row;align-items:center;gap:6px;padding:0 8px 0 10px}.cell.multi .tile b{flex:1;font-size:11.5px}.cell.multi .tile .v{flex:none;font-size:11px;gap:4px}
 .cell.empty{display:grid;place-items:center;color:var(--faint);font-size:15px}
 .cell.empty.restc{place-items:center start;padding-left:4px;font-size:12px}
 body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -254,9 +255,8 @@ function commit(list,dates,msg){
 function moveSession(id,date,slot){
  const list=sessions(),w=list.find(x=>x.id===id);if(!w||(w.date===date&&w.slot===slot))return;
  const chk=moveCheck(id,date,slot),from=w.date,fromSl=w.slot;
- if(chk.swap){const o=list.find(x=>x.id===chk.swap.id);if(o){o.date=from;o.slot=fromSl}}
  w.date=date;w.slot=slot;
- commit(list,[from,date],`Moved ${w.title} to ${DN[(D(date).getDay()+6)%7]} ${slot}${chk.swap?', swapped with '+chk.swap.title:''}.${chk.m?' Heads up: '+chk.m:''}`);
+ commit(list,[from,date],`Moved ${w.title} to ${DN[(D(date).getDay()+6)%7]} ${slot}.${chk.m?' Heads up: '+chk.m:''}`);
 }
 
 /* ---------- views ---------- */
@@ -289,7 +289,7 @@ function weekV(){
  const b=ws===monday(T)&&bat(T);
  const cell=(d,sl,rest)=>{const l=all.filter(w=>w.date===d&&w.slot===sl);
   if(!l.length)return `<button type="button" class="cell empty${rest&&sl==='AM'?' restc':''}" data-cell="${d}|${sl}" data-add="${d}|${sl}" aria-label="Add a workout on ${fmtD(d)} ${sl}">${rest?(sl==='AM'?'Rest':''):'+'}</button>`;
-  return `<div class="cell" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
+  return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
  ${b?`<button type="button" class="chip num" data-bat aria-label="Today's battery">${batt(b.pct)}${b.first?'~':''}${b.pct}%</button>`:''}</div>
  <div class="row sp" style="margin-top:-4px"><span class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ph.name)} · <span class="num">${hD.toFixed(1)} of ${hP.toFixed(1)} h</span></span><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
@@ -386,15 +386,15 @@ function batSheet(){
 function moveCheck(id,date,slot){
  const list=sessions(),w=list.find(x=>x.id===id);if(!w)return {t:'',m:'',warn:0};
  const occ=list.filter(x=>x.date===date&&x.slot===slot&&!x.extra&&x.id!==id);
- const t=occ.length===1?`${DN[(D(date).getDay()+6)%7]} ${slot}: swaps with ${occ[0].title}`:occ.length?`${DN[(D(date).getDay()+6)%7]} ${slot}: joins ${occ.length} workouts`:`Move to ${DN[(D(date).getDay()+6)%7]} ${slot}`;
+ const t=occ.length?`${DN[(D(date).getDay()+6)%7]} ${slot}: keeps both, with ${occ.length===1?occ[0].title:occ.length+' workouts'}`:`Move to ${DN[(D(date).getDay()+6)%7]} ${slot}`;
  const legs=x=>x.kind==='lift'&&/legs|plyo|squat|dead|lower/i.test(x.title),hard=x=>/track|interval|vo2|30\/15|threshold|tempo|speed|sweet|race.?pace/i.test(x.title),long=x=>x.kind==='run'&&/long/i.test(x.title);
- const on=d=>list.filter(x=>x.date===d&&x.id!==id&&!x.extra&&!(occ.length===1&&x.id===occ[0].id));
+ const on=d=>list.filter(x=>x.date===d&&x.id!==id&&!x.extra);
  let m='';
  if(legs(w)){if(on(add(date,1)).some(long)||(slot==='AM'&&on(date).some(long)))m='Heavy legs the night before your long run will cost you that run.';else if([1,2].some(n=>on(add(date,n)).some(x=>/track/i.test(x.title))))m='Heavy legs within 48 hours of Tuesday track.'}
  if(!m&&hard(w)&&[-1,1].some(n=>on(add(date,n)).some(hard)))m='That puts two hard days back to back.';
  if(!m&&long(w)&&on(add(date,-1)).some(legs))m='Heavy legs the day before. Your long run will feel it.';
  if(!m&&D(date).getDay()===1)m='Monday is your rest day.';
- return {t,m,warn:!!m,swap:occ.length===1?occ[0]:null};
+ return {t,m,warn:!!m};
 }
 
 /* ---------- sheets ---------- */
@@ -459,7 +459,7 @@ scr.addEventListener('pointerdown',e=>{
   suppress=true;
   if(press.day){blockSheet(press.day);press=null;return}
   const r=press.el.getBoundingClientRect(),g=press.el.cloneNode(true),hx=HEX[press.el.dataset.k]||'#888';g.classList.add('ghost');g.style.width=r.width+'px';g.style.height=r.height+'px';g.style.left=r.left+'px';g.style.top=r.top+'px';g.style.background=`linear-gradient(${hx}40,${hx}40),#1E1F23`;document.body.appendChild(g);
-  const wb=document.createElement('div');wb.className='dwarn';wb.innerHTML='<b>Drag to any day</b><span>Drop on an open slot, or on a workout to swap them.</span>';document.body.appendChild(wb);document.body.classList.add('dragging');
+  const wb=document.createElement('div');wb.className='dwarn';wb.innerHTML='<b>Drag to any day</b><span>Drop on any slot. Dropping on a workout keeps both.</span>';document.body.appendChild(wb);document.body.classList.add('dragging');
   drag={id:press.id,g,wb,dx:press.x-r.left,dy:press.y-r.top};press.el.style.opacity=.25;if(navigator.vibrate)navigator.vibrate(10);
  },380)};
 });
@@ -470,7 +470,7 @@ addEventListener('pointermove',e=>{
  document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop','warn'));
  drag.g.style.display='none';const c=document.elementFromPoint(e.clientX,e.clientY);drag.g.style.display='';
  const cell=c&&c.closest('[data-cell]'),key=cell&&cell.dataset.cell;
- if(key!==drag.over){drag.over=key;if(key){const [dt,sl]=key.split('|'),k=moveCheck(drag.id,dt,sl);drag.wb.className='dwarn'+(k.warn?' warn':'');drag.wb.innerHTML=`<b>${esc(k.t)}</b>${k.m?`<span>${esc(k.m)} Let go to move anyway.</span>`:''}`;drag.warn=k.warn}else{drag.wb.className='dwarn';drag.wb.innerHTML='<b>Drag to any day</b><span>Drop on an open slot, or on a workout to swap them.</span>'}}
+ if(key!==drag.over){drag.over=key;if(key){const [dt,sl]=key.split('|'),k=moveCheck(drag.id,dt,sl);drag.wb.className='dwarn'+(k.warn?' warn':'');drag.wb.innerHTML=`<b>${esc(k.t)}</b>${k.m?`<span>${esc(k.m)} Let go to move anyway.</span>`:''}`;drag.warn=k.warn}else{drag.wb.className='dwarn';drag.wb.innerHTML='<b>Drag to any day</b><span>Drop on any slot. Dropping on a workout keeps both.</span>'}}
  if(cell){cell.classList.add('drop');if(drag.warn)cell.classList.add('warn')}
 },{passive:false});
 addEventListener('pointerup',()=>{
