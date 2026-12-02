@@ -585,7 +585,8 @@ var COACH_RULES = [
  'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 14 half sharpening; Apr 15-24 taper; Apr 25-May 10 transition; May 11-Aug 1 summer base; Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
- 'Talk like a person. Each change: what it was, what it is now, short reason.'
+ 'Talk like a person. Each change: what it was, what it is now, short reason.',
+ 'STYLE (strict): Be brief. Lead with the decision. message: at most 2 short sentences. saw: at most 2 items, each under 8 words. why: under 8 words. Ask at most one question. Do not restate his data back to him, do not explain your rules (never say things like "nothing gets made up" or "no make-up volume"), do not mention Garmin, overreaching or load ratios unless he asks. Safety advice only when it matters, in one short clause.'
 ].join('\n');
 
 function coach_(b) {
@@ -648,7 +649,7 @@ function fitnessNew_(p) {
 function noEarlySwim_(days) { (days || []).forEach(function (d) { if (String(d.date) >= '2027-01-01') return; ['am', 'pm'].forEach(function (k) { var c = d[k]; if (c && /swim/i.test(String(c[0]) + ' ' + String(c[1]))) d[k] = ['', '', '']; }); }); }
 
 // ---------- Live chat: every message gets a reply; plan changes come back as a suggestion card ----------
-var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-4 short plain sentences, like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027.';
+var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-2 short plain sentences (max 35 words), like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027.';
 function chat_(b) {
   var day = b.today || todayStr_(), text = String(b.text || '').slice(0, 2000);
   if (!text) return { ok: false, error: 'empty' };
@@ -677,14 +678,16 @@ function nightlyCoach() { coach_({ mode: 'nightly' }); }
 // Sleep comes from an iPhone Shortcut ({action:'sleep', hours, rhr}) or from tapping Great/OK/Rough in the app.
 // Without sleep it's a "first guess" from load only. If the battery is low, the coach posts a suggestion (never applied
 // until you tap Make the changes). Run installMorningTrigger() once from the editor.
+// Sheets turns ids like 2026-12-01 into dates: compare as yyyy-MM-dd and write ids as text.
+function idOf_(x) { return x instanceof Date ? Utilities.formatDate(x, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(x); }
 function getDoc_(c, id) {
   var v = sheet_(DATA).getDataRange().getValues();
-  for (var r = 1; r < v.length; r++) if (v[r][0] === c && String(v[r][1]) === String(id) && v[r][4]) { try { return JSON.parse(v[r][4]); } catch (e) { return null; } }
+  for (var r = 1; r < v.length; r++) if (v[r][0] === c && idOf_(v[r][1]) === String(id) && v[r][4]) { try { return JSON.parse(v[r][4]); } catch (e) { return null; } }
   return null;
 }
 function putDoc_(c, id, d) {
-  var sh = sheet_(DATA), v = sh.getDataRange().getValues(), now = Date.now(), row = [c, String(id), now, now, JSON.stringify(d)];
-  for (var r = 1; r < v.length; r++) if (v[r][0] === c && String(v[r][1]) === String(id)) { sh.getRange(r + 1, 1, 1, 5).setValues([row]); return d; }
+  var sh = sheet_(DATA), v = sh.getDataRange().getValues(), now = Date.now(), row = [c, "'" + String(id), now, now, JSON.stringify(d)];
+  for (var r = 1; r < v.length; r++) if (v[r][0] === c && idOf_(v[r][1]) === String(id)) { sh.getRange(r + 1, 1, 1, 5).setValues([row]); return d; }
   sh.appendRow(row); return d;
 }
 function docs_(c) {
