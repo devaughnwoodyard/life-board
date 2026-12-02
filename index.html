@@ -475,7 +475,7 @@ function batSheet(){
  const why=[['Sleep',b.sleep?fh(b.sleep):b.quality?({great:'Great',ok:'OK',rough:'Rough'}[b.quality]):'Not in yet',dS!=null?(dS<0?'−':'+')+fh(Math.abs(dS))+' vs usual':'',dS!=null&&dS<-.75?'bad':''],
   ['Resting HR',b.rhr||'—',b.rhr&&b.rhrBase?(b.rhr-b.rhrBase>=0?'+':'')+(b.rhr-b.rhrBase)+' vs usual':'',b.rhr&&b.rhrBase&&b.rhr-b.rhrBase>=5?'bad':''],
   ['Last 7 days',(b.load7||0)+' h',b.loadUsual?(b.load7>=b.loadUsual?'+':'')+Math.round((b.load7/b.loadUsual-1)*100)+'% vs usual':'',b.loadUsual&&b.load7/b.loadUsual>1.1?'warn':''],
-  ['Yesterday',b.yesterday||'—','',''],...(b.bb?[['Garmin Body Battery',b.bb,'half the score','']]:[])];
+  ['Yesterday',b.yesterday||'—','',''],...(b.sleepScore?[['Sleep score',b.sleepScore,'','']]:[]),...(b.hrv?[['HRV',b.hrv+' ms','','']]:[]),...(b.bb?[['Garmin Body Battery',b.bb,'half the score','']]:[])];
  const wk=[...Array(7)].map((_,i)=>add(T,i-6));
  open(`<div class="row sp"><span class="k">${b.first?'First guess · sleep not in yet':'Checked '+tmS(b.at)+(b.sleepAt?' · sleep synced '+tmS(b.sleepAt):'')}</span><button type="button" class="sub" data-close style="padding:6px">Close</button></div>
  <div class="row" style="gap:10px"><b class="num" style="font-size:48px;line-height:1;letter-spacing:-.03em">${b.pct}%</b>${batt(b.pct,34,17)}</div>
@@ -550,6 +550,9 @@ function settings(){
  open(`<div class="row sp"><b style="font:800 20px Inter,sans-serif">Settings</b><button type="button" class="k" data-close style="padding:10px">Close</button></div>
  <div><label class="lbl" for="s-url">Apps Script web app link</label><input id="s-url" value="${esc(cfg.url||'')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
  <div><label class="lbl" for="s-key">Key</label><input id="s-key" value="${esc(cfg.token||'')}" autocomplete="off"></div>
+ <div style="border-top:1px solid var(--line);padding-top:12px"><label class="lbl" for="s-ivk">Garmin via intervals.icu · ${cfg.iv?'<b style="color:#22E06A">connected</b>':'not connected'}</label>
+ <div class="row" style="gap:8px"><input id="s-iva" value="${esc(cfg.ivAth||'')}" placeholder="Athlete ID (i12345)" autocomplete="off" style="flex:1"><input id="s-ivk" type="password" placeholder="${cfg.iv?'API key saved':'API key'}" autocomplete="off" style="flex:1.4"></div>
+ <button type="button" class="btn" data-ivsave style="margin-top:8px;width:100%">${cfg.iv?'Update + test':'Connect + test'}</button></div>
  <div class="sub">Last sync: ${at?new Date(at).toLocaleString():'never'}${cfg.stravaAt?' · Strava: '+esc(cfg.stravaAt):''}</div>
  <div class="acts" style="grid-template-columns:1fr 1fr"><button type="button" data-strava>Pull Strava now</button><button type="button" class="go" data-saveset>Save + sync</button></div>
  <a href="./old.html" style="color:var(--mu);font-size:12px">Open the old 2nd Brain (notes, to-dos)</a>`);
@@ -621,6 +624,9 @@ document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventD
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
+ if(b=q('[data-garmin]')){b.textContent='Pulling…';try{const r=await api({action:'wellness',date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();render();const g=r.got||{};
+  if(g.sleep||g.sleepScore){ls.set('tr-sleepask',today());close();toast('Garmin: '+(g.sleep?fh(g.sleep):'')+(g.sleepScore?' · score '+g.sleepScore:'')+(g.hrv?' · HRV '+g.hrv:'')+(g.bb?' · BB '+g.bb:''))}
+  else{b.textContent='Pull from Garmin';toast(r.error?'intervals.icu: '+r.error:'Last night isn\'t in yet. Open Garmin Connect to sync, then pull again.')}}catch(err){b.textContent='Pull from Garmin';toast('Could not reach Google: '+err.message)}return}
  if(q('[data-sleepskip]')){ls.set('tr-sleepask',today());close();return}
  if(q('[data-clear]')){close();clearCoach();toast('Coach history cleared.');return}
  if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
@@ -640,11 +646,15 @@ ovl.addEventListener('click',async e=>{
  if(b=q('[data-kit]')){const k=b.dataset.kit,a=st.blk.kit;st.blk.kit=a.includes(k)?a.filter(x=>x!==k):a.concat(k);st.drawBlk();return}
  if(b=q('[data-block]')){const x=st.blk;close();addMsg({type:x.type,from:x.from,to:x.to,kit:x.type==='Travel'?x.kit:[]},'blocks');addMsg({from:'me',kind:'block',text:`${x.type}: ${fmtD(x.from)}${x.to!==x.from?' – '+fmtD(x.to):''}${x.type==='Travel'&&x.kit.length?'. I\'ll have: '+x.kit.join(', '):''}. Please plan around it.`});toast('Blocked. Tap Review now on Coach to re-plan right away.');return}
  if(b=q('[data-unblock]')){const m=msgs[b.dataset.unblock];if(m){m.gone=1;dirty[m.id]='blocks';persist()}close();render();return}
+ if(b=q('[data-ivsave]')){const ath=document.getElementById('s-iva').value.trim(),k=document.getElementById('s-ivk').value.trim();if(!k&&!cfg.iv){toast('Paste your intervals.icu API key.');return}
+  b.textContent='Testing…';try{const r=await api(Object.assign({action:'intervals',athlete:ath},k?{key:k}:{}));if(!r.ok)throw new Error(r.error||'failed');cfg.iv=1;cfg.ivAth=ath;saveCfg();const g=r.got||{};
+  toast(g.sleep?'Garmin connected: '+fh(g.sleep)+(g.sleepScore?' · score '+g.sleepScore:'')+(g.hrv?' · HRV '+g.hrv:''):'Connected. No sleep for today yet.');settings()}catch(err){b.textContent='Connect + test';toast('intervals.icu: '+err.message)}return}
  if(b=q('[data-saveset]')){cfg.url=document.getElementById('s-url').value.trim();cfg.token=document.getElementById('s-key').value.trim();saveCfg();close();toast('Syncing…');refresh(true);return}
  if(b=q('[data-strava]')){b.textContent='Pulling…';try{const r=await api({action:'strava'});toast(`Strava: ${r.added} new.`);close();refresh(true)}catch(err){toast('Strava: '+err.message)}return}
 });
 
 /* ---------- start ---------- */
+const fh=x=>Math.floor(x)+' h '+pad(Math.round((x%1)*60))+' m';
 /* daily sleep prompt: first open of the day, until sleep is in, answered or skipped; expires at midnight */
 const SLEEP_SC='shortcuts://run-shortcut?name='+encodeURIComponent('Train Sleep');
 function sleepAsk(){
@@ -653,7 +663,7 @@ function sleepAsk(){
  if(cur&&(cur.dataset.sleepask!==T||have)){close();if(have&&b.sleep)toast('Sleep in: '+Math.floor(b.sleep)+' h '+pad(Math.round(b.sleep%1*60))+' m.')}
  if(have||!cfg.url||!cfg.token||ls.get('tr-sleepask','')===T||ovl.innerHTML)return;
  open(`<div data-sleepask="${T}" style="display:flex;flex-direction:column;gap:12px"><div class="t" style="font-size:20px">This morning</div>
- <a class="btn go" href="${SLEEP_SC}" style="display:grid;place-items:center;text-decoration:none">Pull from Apple Health</a>
+ ${cfg.iv?`<button type="button" class="btn go" data-garmin>Pull from Garmin</button>`:`<a class="btn go" href="${SLEEP_SC}" style="display:grid;place-items:center;text-decoration:none">Pull from Apple Health</a>`}
  <div class="chips" style="grid-template-columns:repeat(3,1fr)">${[['great','Great'],['ok','OK'],['rough','Rough']].map(([k,t])=>`<button type="button" data-sq="${k}">${t}</button>`).join('')}</div>
  <form id="bbf" class="row" style="gap:8px"><label for="bb" class="sub" style="flex:none;font-size:13px;color:var(--ink);font-weight:700">Garmin Body Battery</label><input id="bb" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center"><button type="submit" class="btn go" style="width:72px;flex:none">Save</button></form>
  <button type="button" class="btn" data-sleepskip>Skip today</button></div>`);

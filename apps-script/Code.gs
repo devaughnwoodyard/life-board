@@ -66,6 +66,8 @@ function handle_(b) {
     if (b.action === 'file') return out_(file_(b));
     if (b.action === 'es') return out_(es_(b));
     if (b.action === 'ping') return out_({ ok: true });
+    if (b.action === 'intervals') return out_(intervalsSet_(b));
+    if (b.action === 'wellness') { var wd = b.date || todayStr_(), wr = wellness_(wd); return out_({ ok: wr.ok, error: wr.error, got: wr.got, battery: morning_(wd) }); }
     if (b.action === 'plan') return out_(plan_());
     if (b.action === 'planMove') return out_(planMove_(b));
     if (b.action === 'pushSub') return out_(pushSub_(b));
@@ -745,6 +747,9 @@ function battery_(day) {
   if (doc.sleep) score += clamp_((Number(doc.sleep) - sleepUsual) * 8, -20, 8);
   else if (doc.quality) score += { rough: -14, ok: -3, great: 4 }[doc.quality] || 0;
   if (doc.rhr && rhrBase) score -= clamp_((Number(doc.rhr) - rhrBase) * 2, -5, 12);
+  var hrvBase = median_(past.map(function (d) { return Number(d.hrv) || 0; }));
+  if (doc.sleepScore) score += clamp_((Number(doc.sleepScore) - 75) * 0.4, -12, 6);
+  if (doc.hrv && hrvBase) score += clamp_((Number(doc.hrv) - hrvBase) / hrvBase * 40, -12, 6);
   var since = new Date(addDays_(day, -1) + 'T18:00:00').toISOString(), flags = 0, seen = {};
   var flag = function (k, pts) { if (seen[k]) return; seen[k] = 1; score -= pts; flags++; why.push(k); };
   docs_('coach').filter(function (m) { return m.from === 'me' && String(m.at || '') >= since; }).forEach(function (m) {
@@ -757,11 +762,12 @@ function battery_(day) {
   if (ratio > 1.3) flags++;
   if (doc.sleep && Number(doc.sleep) < 6) flags++;
   if (doc.rhr && rhrBase && Number(doc.rhr) - rhrBase >= 5) flags++;
+  if (doc.hrv && hrvBase && Number(doc.hrv) < hrvBase * 0.85) flags++;
   var yr = rows.filter(function (x) { return x.date === addDays_(day, -1); })[0], yl = yr && (yr.acts || []).length ? (yr.acts || []).map(function (a) { return a.name || a.sport; }).join(' + ') : 'Rest';
   // Garmin Body Battery (typed in each morning) counts for half when he gives it
   if (Number(doc.bb) > 0) { score = score * 0.5 + Number(doc.bb) * 0.5; if (Number(doc.bb) < 35) flags++; }
   doc.pct = Math.round(clamp_(score, 5, 99));
-  doc.first = !doc.sleep && !doc.quality && !doc.bb;
+  doc.first = !doc.sleep && !doc.quality && !doc.bb && !doc.sleepScore;
   doc.flags = flags; doc.sleepUsual = Math.round(sleepUsual * 10) / 10; doc.rhrBase = rhrBase || null;
   doc.load7 = Math.round(hrs(1, 7) * 10) / 10; doc.loadUsual = Math.round(hrs(1, 28) / 4 * 10) / 10; doc.yesterday = yl;
   doc.at = doc.at || new Date().toISOString(); doc.updated = new Date().toISOString();
@@ -769,6 +775,7 @@ function battery_(day) {
 }
 function morning_(day) {
   day = day || todayStr_();
+  if (PropertiesService.getScriptProperties().getProperty('INTERVALS_KEY')) { try { wellness_(day); } catch (e) {} }
   var doc = putDoc_('battery', day, battery_(day));
   if (doc.pct < 50 && !doc.proposed && (!doc.first || doc.flags >= 2)) {
     try { var r = morningCoach_(day, doc); if (r && r.msg) { doc.proposed = r.msg.id; putDoc_('battery', day, doc); } } catch (e) { doc.err = String(e); }
@@ -781,6 +788,36 @@ function installMorningTrigger() {
   [5, 6, 7].forEach(function (h) { ScriptApp.newTrigger('morningBattery').timeBased().everyDays(1).atHour(h).nearMinute(30).create(); });
 }
 // {action:'sleep', hours?, rhr?, hrv?, bb? (Garmin Body Battery 1-100), quality?: 'great'|'ok'|'rough', date?}: from the iPhone Shortcut or the app
+// intervals.icu bridge: Garmin sends sleep, sleep score, HRV and resting HR to intervals.icu (an approved
+// Garmin partner); we read that day's wellness with his intervals.icu API key (saved from the app's settings).
+function intervalsSet_(b) {
+  var p = PropertiesService.getScriptProperties();
+  if (b.key !== undefined) { if (String(b.key).trim()) p.setProperty('INTERVALS_KEY', String(b.key).trim()); else p.deleteProperty('INTERVALS_KEY'); }
+  if (b.athlete !== undefined) p.setProperty('INTERVALS_ATHLETE', String(b.athlete).trim().replace(/^i/i, '') || '0');
+  var t = p.getProperty('INTERVALS_KEY') ? wellness_(todayStr_()) : { ok: true, off: true };
+  return { ok: t.ok, error: t.error, got: t.got, connected: !!p.getProperty('INTERVALS_KEY') };
+}
+function wellness_(day) {
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('INTERVALS_KEY');
+  if (!key) return { ok: false, error: 'intervals.icu not connected' };
+  var ath = p.getProperty('INTERVALS_ATHLETE') || '0', who = ath === '0' ? '0' : 'i' + ath;
+  var res = UrlFetchApp.fetch('https://intervals.icu/api/v1/athlete/' + who + '/wellness/' + day, {
+    headers: { Authorization: 'Basic ' + Utilities.base64Encode('API_KEY:' + key) }, muteHttpExceptions: true });
+  var code = res.getResponseCode();
+  if (code === 404) return { ok: true, got: {} };
+  if (code !== 200) return { ok: false, error: 'intervals.icu ' + code + ': ' + res.getContentText().slice(0, 120) };
+  var w = {}; try { w = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
+  var g = function () { for (var i = 0; i < arguments.length; i++) { var v = Number(w[arguments[i]]); if (v > 0) return v; } return 0; };
+  var doc = getDoc_('battery', day) || { date: day }, got = {};
+  var ss = g('sleepSecs', 'sleep_secs'); if (ss) { doc.sleep = Math.round(ss / 36) / 100; got.sleep = doc.sleep; }
+  var sc = g('sleepScore', 'sleep_score'); if (sc) { doc.sleepScore = Math.round(sc); got.sleepScore = doc.sleepScore; }
+  var rh = g('restingHR', 'resting_hr'); if (rh) { doc.rhr = rh; got.rhr = rh; }
+  var hv = g('hrv', 'hrvRMSSD'); if (hv) { doc.hrv = Math.round(hv); got.hrv = doc.hrv; }
+  var bk = Object.keys(w).filter(function (k) { return /body_?battery/i.test(k) && Number(w[k]) > 0; })[0];
+  if (bk) { doc.bb = Math.round(Number(w[bk])); got.bb = doc.bb; }
+  if (Object.keys(got).length) { doc.src = 'garmin'; doc.sleepAt = doc.sleepAt || new Date().toISOString(); putDoc_('battery', day, doc); }
+  return { ok: true, got: got };
+}
 function sleep_(b) {
   var day = b.date || todayStr_(), doc = getDoc_('battery', day) || { date: day };
   var hh = Number(b.hours); if (hh > 1440) hh = hh / 3600; else if (hh > 24) hh = hh / 60; // Shortcuts may send seconds or minutes
