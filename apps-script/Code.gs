@@ -716,13 +716,14 @@ function battery_(day) {
   if (doc.sleep) score += clamp_((Number(doc.sleep) - sleepUsual) * 8, -20, 8);
   else if (doc.quality) score += { rough: -14, ok: -3, great: 4 }[doc.quality] || 0;
   if (doc.rhr && rhrBase) score -= clamp_((Number(doc.rhr) - rhrBase) * 2, -5, 12);
-  var since = new Date(addDays_(day, -1) + 'T18:00:00').toISOString(), flags = 0;
+  var since = new Date(addDays_(day, -1) + 'T18:00:00').toISOString(), flags = 0, seen = {};
+  var flag = function (k, pts) { if (seen[k]) return; seen[k] = 1; score -= pts; flags++; why.push(k); };
   docs_('coach').filter(function (m) { return m.from === 'me' && String(m.at || '') >= since; }).forEach(function (m) {
     var t = String(m.text || '');
-    if (/out late|drinks?|alcohol/i.test(t)) { score -= 7; flags++; why.push('out late'); }
-    if (/slept bad|bad sleep/i.test(t) && !doc.sleep) { score -= 10; flags++; }
-    if (/sore|heavy legs/i.test(t)) { score -= 7; flags++; why.push('sore'); }
-    if (/sick/i.test(t)) { score -= 25; flags++; why.push('sick'); }
+    if (/out late|drinks?|alcohol/i.test(t)) flag('out late', 7);
+    if (/slept bad|bad sleep/i.test(t) && !doc.sleep) flag('slept bad', 10);
+    if (/sore|heavy legs|hurts|pain/i.test(t)) flag('sore', 7);
+    if (/sick|ill\b|fever|cold\b/i.test(t)) flag('sick', 20);
   });
   if (ratio > 1.3) flags++;
   if (doc.sleep && Number(doc.sleep) < 6) flags++;
