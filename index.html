@@ -35,6 +35,7 @@ input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1)
 .seg button[aria-pressed=true]{background:var(--s2);color:var(--ink)}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line);font:700 12px/1 Inter,sans-serif;flex:none}
 .bat{display:inline-flex;align-items:center;gap:1px}.bat span{display:block;border:1.6px solid currentColor;border-radius:3px;padding:1.3px}.bat span i{display:block;height:100%;border-radius:1.5px}.bat>i{width:2px;background:currentColor;border-radius:0 1px 1px 0}
+.tot em{font:800 11px Inter,sans-serif;font-style:normal;color:var(--mu);margin-right:6px;letter-spacing:.02em}.tot b{font-size:22px;font-weight:800;letter-spacing:-.02em}.tot small{font-size:13px;margin-left:4px;color:var(--mu)}.tot{white-space:nowrap;display:flex;align-items:baseline}
 .vol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .vol em{display:block;font:800 11px Inter,sans-serif;font-style:normal;letter-spacing:.02em}
 .vol b{font-size:16px;font-weight:800;letter-spacing:-.01em}.vol small{font-size:11px;color:var(--mu)}.vol span{white-space:nowrap}
@@ -342,8 +343,9 @@ function weekV(){
  const cnt=(k,d)=>all.filter(w=>w.kind===k&&(d?w.st==='done':!w.extra)).length;
  const swimP=sum(w=>w.min,w=>w.kind==='swim'&&!w.extra),swimD=sum(w=>Math.round(w.act.min)||0,w=>w.kind==='swim'&&w.st==='done');
  const hP=sum(w=>w.min,w=>!w.extra)/60,hD=sum(w=>Math.round(w.act.min)||0,w=>w.st==='done')/60;
- const V=[['run','Run',runD.toFixed(runD%1?1:0),(runP||0)+' mi',runP?runD/runP:0],['bike','Bike',hm(bikeD),hm(bikeP),bikeP?bikeD/bikeP:0],['lift','Lift',cnt('lift',1),cnt('lift'),cnt('lift')?cnt('lift',1)/cnt('lift'):0],
-  swimP?['swim','Swim',hm(swimD),hm(swimP),swimD/swimP]:['yoga','Yoga',cnt('yoga',1),cnt('yoga'),cnt('yoga')?cnt('yoga',1)/cnt('yoga'):0]];
+ const tP=k=>sum(w=>w.min,w=>w.kind===k&&!w.extra),tD=k=>sum(w=>Math.round(w.act.min)||0,w=>w.kind===k&&w.st==='done');
+ const vk=(k,n)=>[k,n,hm(tD(k)),hm(tP(k)),tP(k)?tD(k)/tP(k):0];
+ const V=[vk('run','Run'),vk('bike','Bike'),vk('lift','Lift'),swimP?vk('swim','Swim'):vk('yoga','Yoga')];
  const b=ws===monday(T)&&bat(T);
  // battery per day: real for days already scored, an estimate for coming days from the planned load
  const dayBat={};let run=null;const LFk={run:1,bike:.8,swim:.9,lift:.6,yoga:.25};
@@ -355,7 +357,7 @@ function weekV(){
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
  ${b?`<button type="button" class="chip num" data-bat aria-label="Today's battery">${batt(b.pct)}${b.first?'~':''}${b.pct}%</button>`:''}</div>
- <div class="row sp" style="margin-top:-4px"><span></span><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
+ <div class="row sp" style="margin-top:-4px"><div class="tot num"><em>Total</em><b>${hm(hD*60)}</b><small> / ${hm(hP*60)}</small></div><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span><span></span></div>
