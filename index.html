@@ -51,7 +51,7 @@ input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1)
 .tile.rt .pgb{display:block;flex:none;height:5px;border-radius:3px;background:color-mix(in srgb,var(--c) 22%,transparent);overflow:hidden}.tile.rt .pgb i{display:block;height:100%;border-radius:3px}
 .tile.rt .v{font:600 10.5px/1.2 Inter,sans-serif;color:var(--mu);opacity:1;margin:0;align-items:center}
 .tile.rt.done:after{display:none}.tile.rt.done .v>span:first-child{opacity:1;color:var(--ink)}
-.tile.rt.miss{box-shadow:none!important}.tile.rt b{gap:5px}.tile.rt b svg{display:block!important;width:12px;height:12px}.tile.rt .v{white-space:nowrap;overflow:hidden}.tile.rt .v>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.tile.rt.miss{box-shadow:none!important}.tile.rt b .ck{margin-left:auto;width:15px;height:15px;font-size:9.5px}.tile.rt b{gap:5px}.tile.rt b svg{display:block!important;width:12px;height:12px}.tile.rt .v{white-space:nowrap;overflow:hidden}.tile.rt .v>span:first-child{overflow:hidden;text-overflow:ellipsis}
 .tile.rt.miss b{color:var(--warn)}.tile.rt.miss .v{color:var(--warn)}
 .tile.rt.extra .pgb i{opacity:.6}
 .cell.multi .tile.rt{padding:2px 0}.cell.multi .tile.rt .pgb{display:block}
@@ -254,11 +254,11 @@ const tgtW=w=>{const t=String(w.title||'')+' '+String(w.sub||'');let m;const E=1
  return 110};
 const swimM=w=>{const m=String(w.title||'').match(/([\d,]{3,})\s*m\b/);return m?+m[1].replace(/,/g,''):0};
 const sv=w=>{const a=w.act,done=w.st==='done'&&a&&!w.extra,k=w.kind,P=[];
- P.push(done?mS(a.min)+'/'+mS(w.min):w.extra&&a?mS(a.min):mS(w.min));
- if(k==='run'){const d=a&&(done||w.extra)?actMi(w):w.mi,t=a&&(done||w.extra)?a.min:w.min;if(d){P.push((+d).toFixed(d%1?1:0)+' mi');const pc=pace(t,d);if(pc)P.push(pc)}}
+ P.push(done?(a.min<60&&w.min<60?Math.round(a.min)+'/'+w.min+'m':mS(a.min)+'/'+mS(w.min)):w.extra&&a?mS(a.min):mS(w.min));
+ if(k==='run'){const d=a&&(done||w.extra)?actMi(w):w.mi,t=a&&(done||w.extra)?a.min:w.min;if(d){P.push((+d).toFixed(d%1?1:0)+' mi');const pc=pace(t,d);if(pc)P.push(pc+'/mi')}}
  else if(k==='bike'){if(a&&(done||w.extra)){if(actMi(w))P.push(actMi(w).toFixed(1)+' mi');if(a.w)P.push(a.w+' W')}else P.push(tgtW(w)+' W')}
- else if(k==='swim'){const m=a&&(done||w.extra)&&actMi(w)?Math.round(actMi(w)*1609.34/50)*50:swimM(w),t=a&&(done||w.extra)?a.min:w.min;if(m){P.push(m.toLocaleString()+' m');P.push(pace(t,m/100))}}
- return P.filter(Boolean).join(' · ')};
+ else if(k==='swim'){const m=a&&(done||w.extra)&&actMi(w)?Math.round(actMi(w)*1609.34/50)*50:swimM(w),t=a&&(done||w.extra)?a.min:w.min;if(m){P.push(m.toLocaleString()+' m');P.push(pace(t,m/100)+'/100')}}
+ return P.filter(Boolean).join('&ensp;')};
 const pva=w=>{const a=tileVal(w),b=planV(w),u=a.match(/ (mi|min)$/),v=b.match(/ (mi|min)$/);return u&&v&&u[1]===v[1]?a.slice(0,-u[0].length)+' / '+b:a+' / '+b};
 const planV=w=>w.kind==='run'&&w.mi?w.mi+' mi':dur(w.min);
 const actMi=w=>w.act&&Number(w.act.mi)?Number(w.act.mi):0;
@@ -346,7 +346,7 @@ function render(){
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
-const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span></b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</span></button>`};
+const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span></span></button>`};
 const tileOld=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 function weekV(){
  const ws=st.week,days=[...Array(7)].map((_,i)=>add(ws,i)),T=today(),all=sessions().filter(w=>w.date>=ws&&w.date<=days[6]);
