@@ -42,12 +42,23 @@ input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1)
 @media (max-height:700px){.phl{display:none}}
 .vol i{display:block;height:6px;border-radius:3px;background:var(--s2);margin-top:5px;overflow:hidden}.vol i i{height:6px;margin:0}
 .grid{flex:1;min-height:0;display:grid;grid-template-rows:auto repeat(7,minmax(0,1fr));gap:6px;position:relative}
-.gr{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:6px;min-height:0}
+.gr{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr) 30px;gap:8px;min-height:0;align-items:stretch}
+#grid .gr:not(:first-child){background:#121315;box-shadow:inset 0 0 0 1px var(--line);border-radius:4px;padding:0 8px}
+.rbat{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:2px;color:var(--mu);font:700 10px Inter,sans-serif}.rbat.fc{opacity:.5}.rbat b{color:var(--ink);font-size:10.5px}
+.tile.rt{background:transparent!important;color:var(--ink);padding:5px 0;gap:4px;box-shadow:none!important}
+.tile.rt b{font:700 12.5px/1.2 Inter,sans-serif;color:var(--c);white-space:nowrap}.tile.rt b span{overflow:hidden;text-overflow:ellipsis}
+.tile.rt .pgb{display:block;flex:none;height:5px;border-radius:3px;background:color-mix(in srgb,var(--c) 22%,transparent);overflow:hidden}.tile.rt .pgb i{display:block;height:100%;border-radius:3px}
+.tile.rt .v{font:600 10.5px/1.2 Inter,sans-serif;color:var(--mu);opacity:1;margin:0;align-items:center}
+.tile.rt.done:after{display:none}.tile.rt.done .v>span:first-child{opacity:1;color:var(--ink)}
+.tile.rt.miss{box-shadow:none!important}.tile.rt b{gap:5px}.tile.rt b svg{display:block!important;width:12px;height:12px}.tile.rt .v{white-space:nowrap;overflow:hidden}.tile.rt .v>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.tile.rt.miss b{color:var(--warn)}.tile.rt.miss .v{color:var(--warn)}
+.tile.rt.extra .pgb i{opacity:.6}
+.cell.multi .tile.rt{padding:2px 0}.cell.multi .tile.rt .pgb{display:block}
 .gh{font:600 10.5px/1 Inter,sans-serif;letter-spacing:.06em;color:var(--mu)}
 .dl{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;line-height:1.1;border-radius:8px;text-align:left}
 .dl span{font-size:11px;color:var(--mu)}
 .dl b{font-size:16px;font-weight:700;color:var(--mu)}
-.gr.now{background:#FF3B3012;box-shadow:inset 0 0 0 1px #FF3B3055;border-radius:6px;margin:-3px -6px;padding:3px 6px}
+#grid .gr.now{background:#FF3B3012!important;box-shadow:inset 0 0 0 1.5px #FF3B30!important}
 .gr.now .dl span,.gr.now .dl b{color:var(--ink)}.gr.now .dl span{font-weight:800;color:var(--acc)}
 .cell{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-height:0;border-radius:var(--r);overflow:hidden}
 .cell.empty{align-items:center}
@@ -233,6 +244,7 @@ function sessions(){
 }
 const ratio=w=>w.kind==='run'&&w.mi&&actMi(w)?actMi(w)/w.mi:(Number(w.act&&w.act.min)||0)/(w.min||1);
 const hitT=w=>{if(!w.act||w.extra)return true;return ratio(w)>=(w.kind==='run'&&w.mi&&actMi(w)?.95:.9)};
+const pva=w=>{const a=tileVal(w),b=planV(w),u=a.match(/ (mi|min)$/),v=b.match(/ (mi|min)$/);return u&&v&&u[1]===v[1]?a.slice(0,-u[0].length)+' / '+b:a+' / '+b};
 const planV=w=>w.kind==='run'&&w.mi?w.mi+' mi':dur(w.min);
 const actMi=w=>w.act&&Number(w.act.mi)?Number(w.act.mi):0;
 const tileVal=w=>w.st==='done'&&w.kind==='run'&&actMi(w)?actMi(w).toFixed(1)+' mi':w.kind==='run'&&w.mi?w.mi+' mi':w.st==='done'&&w.act?dur(Math.round(w.act.min)):dur(w.min);
@@ -319,7 +331,8 @@ function render(){
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
-const tile=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
+const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span></b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='done'&&!w.extra?pva(w):w.st==='miss'?'missed':tileVal(w)}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</span></button>`};
+const tileOld=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 function weekV(){
  const ws=st.week,days=[...Array(7)].map((_,i)=>add(ws,i)),T=today(),all=sessions().filter(w=>w.date>=ws&&w.date<=days[6]);
  const ph=phase(T>=ws&&T<=days[6]?T:ws);
@@ -345,11 +358,11 @@ function weekV(){
  <div class="row sp" style="margin-top:-4px"><span></span><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
- <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span></div>
+ <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span><span></span></div>
  ${days.map((d,i)=>{const bl=blockOn(d),has=all.some(w=>w.date===d);
   const bb=dayBat[d];
-  return `<div class="gr${d===T?' now':''}"><button type="button" class="dl" data-day="${d}" aria-label="${DN[i]} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':DN[i]}</span><b class="num">${D(d).getDate()}</b>${bb?`<span class="db num${bb.fc?' fc':''}">${batt(bb.p,15,8)}${bb.p}</span>`:''}</button>
-  ${bl?`<div class="blk">${esc(bl.type)}${bl.kit&&bl.kit.length?' · '+esc(bl.kit.join(', ')):''}</div>`:cell(d,'AM',!has)+cell(d,'PM',!has)}</div>`}).join('')}
+  return `<div class="gr${d===T?' now':''}"><button type="button" class="dl" data-day="${d}" aria-label="${DN[i]} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':DN[i]}</span><b class="num">${D(d).getDate()}</b></button>
+  ${bl?`<div class="blk">${esc(bl.type)}${bl.kit&&bl.kit.length?' · '+esc(bl.kit.join(', ')):''}</div>`:cell(d,'AM',!has)+cell(d,'PM',!has)}<div class="rbat num${bb&&bb.fc?' fc':''}">${bb?batt(bb.p,15,8)+'<b>'+bb.p+'</b>':''}</div></div>`}).join('')}
  </div>`;
 }
 function monthV(){
@@ -399,10 +412,17 @@ function seasonV(){
  const TC={Recovery:'#8A8D95',Base:'#22B8A7',Build:'#3D8BFD',Peak:'#F5B544',Taper:'#A3E635'};
  const L=PH.filter(p=>p[1]>=T&&p[0]<=end).map(p=>{const a=p[0]<T&&p===cur?p[0]:p[0],b=p[1]>end?end:p[1];return {d:a,e:b,n:p[2],now:p===cur,w:wk(a,b),ty:TY(p[2])}})
   .concat(RACE.filter(r=>r[1]>=T&&r[1]<=end).map(r=>({d:r[1],n:r[0],race:1}))).sort((x,y)=>x.d.localeCompare(y.d)||(x.race?1:-1));
- const ph=phase(T),rc=d=>Math.max(0,Math.round((D(d)-D(T))/864e5));
+ const ph=phase(T),rc=d=>Math.max(0,Math.round((D(d)-D(T))/864e5)),span=(D(end)-D(T))/864e5;
+ const PL=L.filter(x=>!x.race),RL=L.filter(x=>x.race);
+ const segs=PL.map(x=>{const a0=x.d<T?T:x.d,days=Math.max(1,(D(x.e)-D(a0))/864e5+1);return {x,days}});
+ const strip=`<div style="position:relative;padding-top:10px"><i style="position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid var(--ink)"></i><div style="display:flex;gap:2px;height:30px">${segs.map(({x,days})=>`<div style="flex:${days} 1 0;min-width:4px;background:${TC[x.ty]};border-radius:3px;display:grid;place-items:center;font:800 9.5px/1.05 Inter,sans-serif;color:#0C0D0F;text-align:center;overflow:hidden;${x.now?'box-shadow:0 0 0 2px #FF3B30':''}">${days>=18?x.ty+'<br>'+x.w+' w':''}</div>`).join('')}</div>
+ <div style="position:relative;height:12px;margin-top:3px">${RL.map(r=>`<i style="position:absolute;left:${(D(r.d)-D(T))/864e5/span*100}%;top:0;width:3px;height:10px;margin-left:-1px;border-radius:1px;background:#FF3B30"></i>`).join('')}</div>
+ <div class="row sp num" style="font-size:9.5px;color:var(--mu)">${[0,1,2,3,4,5].map(i=>{const d=new Date(D(T));d.setMonth(d.getMonth()+i);return `<span>${MON[d.getMonth()]}</span>`}).join('')}</div></div>`;
  return `<div class="hd"><div class="t">Season</div><span class="sub num">${fmtD(T)} – ${fmtD(end)}</span></div>
- <div class="hc pz" style="flex:1;min-height:0">${L.map(x=>x.race?`<div class="pr${x.n.includes('Steph')?' soft':''}"><b>${esc(x.n)}</b><span class="num">${fmtD(x.d)} · ${rc(x.d)}d</span></div>`
-  :`<div class="pp${x.now?' now':''}" style="flex:${x.w} 1 0"><i style="background:${TC[x.ty]}"></i><div><b>${esc(x.n)}</b><em style="color:${TC[x.ty]}">${x.ty}${x.now?` · wk ${ph.wk}/${ph.tot}`:''}</em></div><span class="num">${fmtD(x.d)} – ${fmtD(x.e)}<br><small>${x.w} wk</small></span></div>`).join('')}</div>
+ <div><div class="k" style="margin-bottom:2px">Roadmap</div>${strip}</div>
+ <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px">
+  <div class="hc" style="padding:9px 11px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;overflow:hidden"><div class="k">Phases</div>${PL.map(x=>`<div style="display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:7px;align-items:center;font-size:11.5px"><i style="width:8px;height:8px;border-radius:50%;background:${TC[x.ty]}"></i><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="${x.now?'color:#FF3B30':''}">${esc(x.n)}</b> <span class="num" style="color:var(--mu);font-size:10px">${fmtD(x.d)}</span></span><span class="num" style="color:${x.now?'#FF3B30':'var(--mu)'};font-weight:${x.now?800:500}">${x.now?`wk ${ph.wk}/${ph.tot}`:x.w+' w'}</span></div>`).join('')}</div>
+  <div style="display:flex;flex-direction:column;gap:7px">${RL.map(r=>`<div class="hc" style="flex:1;padding:9px 11px;display:flex;flex-direction:column;justify-content:space-between;${r.n.includes('Steph')?'':'background:#FF3B30;box-shadow:none;color:#fff'}"><b style="font-size:12.5px;line-height:1.15">${esc(r.n)}</b><div class="row sp" style="align-items:flex-end"><span class="num" style="font-size:10.5px;opacity:.85">${fmtD(r.d)}</span><span><b class="num" style="font-size:24px;line-height:1">${rc(r.d)}</b><span style="font-size:10px;opacity:.85"> d</span></span></div></div>`).join('')}</div></div>
  <div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run',Y.run,'mi'],['bike','Bike',Y.bike,'mi'],['swim','Swim',Y.swim,'yd'],['lift','Lift',Y.lift,'h'],['yoga','Yoga',Y.yoga,'h']].map(([k,l,v,u])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(v)}</b><small> ${u}</small></div>`).join('')}</div></div>`;
 }
 const RACE=[['BMW Half with Steph','2026-12-13'],['Little Elm 70.3','2027-03-14'],['Tal Morrison','2027-04-24'],['BMW Marathon','2027-12-12']];
@@ -458,14 +478,16 @@ function fitnessV(){
  if(lf!=null)g+=`<circle cx="${X(11)}" cy="${yf(lf)}" r="4" fill="#EEEFF1"/><text x="${X(11)+6}" y="${yf(lf)+4}" font-size="11" font-weight="800" fill="#EEEFF1">${Math.round(lf)}</text>`;
  const R4=[['5K',5000,predict(goal,5000)],['10K',10000,predict(goal,10000)],['Half',21097.5,4710],['Full',42195,9900]];
  const lg=[['Fitness','#EEEFF1',1],['Battery','#4ADE80',1],['Sleep','#A3E635',0],['Workouts',HEX.run,0]];
+ const fx=x=>6+x*308,fy=x=>50-40/(1+Math.exp(-(x-.55)*8)),fp=fpos/100;
+ const fr=`<svg viewBox="0 0 320 66" style="width:100%;height:auto;display:block" aria-label="Freshness ${word}"><defs><linearGradient id="frg" x1="0" x2="1"><stop offset="0" stop-color="#F2785C"/><stop offset=".4" stop-color="#F5B544"/><stop offset=".65" stop-color="#A3E635"/><stop offset="1" stop-color="#4ADE80"/></linearGradient></defs><polyline points="${[...Array(41)].map((_,i)=>fx(i/40).toFixed(1)+','+fy(i/40).toFixed(1)).join(' ')}" fill="none" stroke="url(#frg)" stroke-width="4" stroke-linecap="round"/><circle cx="${fx(fp)}" cy="${fy(fp)}" r="5.5" fill="#EEEFF1" stroke="#0C0D0F" stroke-width="2"/><text x="6" y="64" font-size="10" fill="#8A8D95">Fatigue</text><text x="314" y="64" font-size="10" fill="#8A8D95" text-anchor="end">Fresh</text></svg>`;
+ const bp=bT&&bT.pct!=null?bT.pct:null;
  return `<div class="hd"><div class="t">Fitness</div></div>
+ <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px">${[['VDOT',cur.v.toFixed(1),'var(--ink)'],['Fitness',Math.round(ctl),'var(--ink)'],['Battery',bp!=null?bp+'%':'—',bp!=null?bcol(bp):'var(--mu)']].map(([a,b,c])=>`<div class="hc" style="padding:9px 11px"><div class="k">${a}</div><b class="num" style="font-size:22px;letter-spacing:-.02em;line-height:1.1;color:${c}">${b}</b></div>`).join('')}</div>
  <div class="hc" style="flex:1;min-height:0;padding:11px 12px;display:flex;flex-direction:column;gap:8px">
-  <div class="row sp" style="align-items:flex-end"><div><div class="k">VDOT</div><b class="num" style="font-size:30px;letter-spacing:-.02em;line-height:1">${cur.v.toFixed(1)}</b></div><div class="row" style="gap:16px;text-align:right;align-items:flex-end"><div><div class="k">Fitness</div><b class="num" style="font-size:21px;line-height:1">${Math.round(ctl)}</b></div><div><div class="k">Battery</div><b class="num" style="font-size:21px;line-height:1;color:#4ADE80">${bT&&bT.pct!=null?bT.pct:'—'}</b></div></div></div>
   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" id="fsvg" role="img" aria-label="Last 12 weeks: workouts, sleep, battery and fitness">${g}</svg>
   <div class="row" style="flex-wrap:wrap;gap:4px 12px;font:600 11px Inter,sans-serif;color:var(--mu)">${lg.map(([n,c,l])=>`<span class="row" style="gap:5px"><i style="width:${l?14:9}px;height:${l?3:9}px;border-radius:2px;background:${c}"></i>${n}</span>`).join('')}</div></div>
  <div class="hc" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px" class="k"><span></span><span>Now</span><span></span><span>Goal · VDOT</span></div>${R4.map(([l,m,gs])=>{const ps=predict(cur.v,m);return `<div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px"><b>${l}</b><b class="num" style="font-size:13.5px">${fmtT(ps)}</b><span style="height:7px;border-radius:4px;background:var(--s2);overflow:hidden"><i style="display:block;height:7px;border-radius:4px;width:${Math.min(100,gs/ps*100)}%;background:${HEX.run}"></i></span><span class="num" style="color:var(--mu);font-size:11.5px;white-space:nowrap">${fmtT(gs)} · <b style="color:var(--ink)">${VD(m,gs).toFixed(1)}</b></span></div>`}).join('')}</div>
- <div class="hc" style="padding:11px 13px"><div class="row sp" style="margin-bottom:9px"><div><div class="k">Freshness</div><b style="font-size:15px">${word}</b></div><b class="num" style="font-size:28px;letter-spacing:-.02em">${tsb>0?'+':tsb<0?'−':''}${Math.abs(tsb).toFixed(0)}</b></div>
-  <div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#F2785C,#F5B544 35%,#A3E635 62%,#4ADE80);position:relative"><i style="position:absolute;left:${fpos}%;top:-4px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px #121315"></i></div></div>`;
+ <div class="hc" style="padding:10px 12px"><div class="row sp"><div class="row" style="gap:8px"><span class="k">Freshness</span><b style="font-size:13px">${word}</b></div><b class="num" style="font-size:20px;letter-spacing:-.02em">${tsb>0?'+':tsb<0?'−':''}${Math.abs(tsb).toFixed(0)}</b></div>${fr}</div>`;
 }
 function batSheet(){
  const T=today(),b=bat(T);
