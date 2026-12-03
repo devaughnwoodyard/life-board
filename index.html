@@ -53,7 +53,7 @@ input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1)
 .tile.rt.done:after{display:none}.tile.rt.done .v>span:first-child{opacity:1;color:var(--ink)}
 .tile.rt.miss{box-shadow:none!important}.tile.rt b .ck{margin-left:auto;width:15px;height:15px;font-size:9.5px}.tile.rt b{gap:5px}.tile.rt b svg{display:block!important;width:12px;height:12px}.tile.rt .v{white-space:nowrap;overflow:hidden}.tile.rt .v>span:first-child{overflow:hidden;text-overflow:ellipsis}
 .tile.rt.miss b{color:var(--warn)}.tile.rt.miss .v{color:var(--warn)}
-.tile.rt.extra .pgb i{opacity:.6}
+.tile.rt.extra .pgb i{opacity:.6}.tile.rt.extra{box-shadow:none!important;outline:0!important;border:0!important}
 .cell.multi .tile.rt{padding:2px 0}.cell.multi .tile.rt .pgb{display:block}
 .gh{font:600 10.5px/1 Inter,sans-serif;letter-spacing:.06em;color:var(--mu)}
 .dl{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;line-height:1.1;border-radius:8px;text-align:left}
@@ -92,7 +92,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 @media (max-height:700px){.tile{padding:3px 8px}.tile b{font-size:12.5px;line-height:1.15}.tile .v{font-size:11.5px;line-height:1.15}}
 .tile.miss{background:transparent!important;color:var(--warn)!important;box-shadow:inset 0 0 0 2px var(--warn)!important}
 .tile.miss .v{opacity:1}
-.tile.extra{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)!important}
+.tile.extra:not(.rt){box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)!important}
 .ghost{position:fixed;z-index:50;pointer-events:none;transform:rotate(-3deg) scale(1.03);box-shadow:0 18px 32px rgba(0,0,0,.65)!important;opacity:.97}
 .dwarn{position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom,0px));max-width:536px;margin:0 auto;z-index:45;background:var(--s1);border-radius:14px;padding:10px 12px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line),0 10px 24px rgba(0,0,0,.5);pointer-events:none}
 .dwarn.warn{box-shadow:inset 0 0 0 1px #F5B54488,0 10px 24px rgba(0,0,0,.5)}
@@ -238,6 +238,7 @@ function sessions(){
   const take=(w,a)=>{a.used=1;w.act=a};
   day.forEach(w=>{const a=acts.find(x=>!x.used&&x.kind===w.kind&&x.slot===w.slot);if(a)take(w,a)});
   day.forEach(w=>{if(w.act)return;const a=acts.find(x=>!x.used&&x.kind===w.kind);if(a)take(w,a)});
+  acts.filter(a=>!a.used&&a.kind).forEach(a=>{const w=day.find(x=>x.act&&x.kind===a.kind&&x.slot===a.slot)||day.find(x=>x.act&&x.kind===a.kind);if(!w)return;a.used=1;const b=w.act,m=(+b.min||0)+(+a.min||0),wt=b.w&&a.w?Math.round((b.w*b.min+a.w*a.min)/m):(b.w||a.w||0);w.act={...b,min:m,mi:(+b.mi||0)+(+a.mi||0),w:wt,name:b.name}});
   day.forEach(w=>{w.st=w.act?'done':p.date<T?'miss':'todo';out.push(w)});
   acts.filter(a=>!a.used&&a.kind).forEach(a=>out.push({id:p.date+'-x'+a.i,date:p.date,slot:a.slot||'AM',kind:a.kind,sport:a.sport,title:a.name||SPORT[a.kind],min:Math.round(a.min)||0,mi:0,act:a,st:'done',extra:1}));
  });
