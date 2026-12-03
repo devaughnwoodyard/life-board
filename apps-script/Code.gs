@@ -248,16 +248,17 @@ function plan_() {
   }
   // Every synced activity (Garmin → Strava → this sheet), so days with two sessions count both.
   var acts = {}, a = SpreadsheetApp.openById(id).getSheetByName('Activities');
-  if (a && a.getLastRow() > 1) a.getRange(2, 1, a.getLastRow() - 1, 10).getValues().forEach(function (x) {
+  if (a && a.getLastRow() > 1) a.getRange(2, 1, a.getLastRow() - 1, 11).getValues().forEach(function (x) {
     var day = x[0] instanceof Date ? Utilities.formatDate(x[0], tz, 'yyyy-MM-dd') : String(x[0]).slice(0, 10);
     // start as 24h "HH:mm" in the script's time zone (the sheet stores "6:05 AM" text, or a time value)
     var st = '';
     if (x[2] instanceof Date) st = Utilities.formatDate(x[2], tz, 'HH:mm');
     else { var m = String(x[2] || '').match(/(\d{1,2}):(\d{2})\s*([AaPp])?/); if (m) { var h = Number(m[1]) % 12; if (/p/i.test(m[3] || '')) h += 12; if (!m[3]) h = Number(m[1]); st = (h < 10 ? '0' : '') + h + ':' + m[2]; } }
-    (acts[day] = acts[day] || []).push({ sport: String(x[1]), start: st, min: Number(x[3]) || 0, mi: Number(x[4]) || 0, hr: x[5], name: String(x[8] || ''), sid: String(x[9] || '') });
+    (acts[day] = acts[day] || []).push({ sport: String(x[1]), start: st, min: Number(x[3]) || 0, mi: Number(x[4]) || 0, hr: x[5], name: String(x[8] || ''), sid: String(x[9] || ''), w: Number(x[10]) || 0 });
   });
   out.forEach(function (o) { o.acts = acts[o.date] || (o.act ? [o.act] : []); });
-  return { ok: true, rows: out, synced: PropertiesService.getScriptProperties().getProperty('STRAVA_LAST') || '', strava: stravaState_() };
+  var ytd = null; try { ytd = ytd_(); } catch (e) {}
+  return { ok: true, rows: out, synced: PropertiesService.getScriptProperties().getProperty('STRAVA_LAST') || '', strava: stravaState_(), ytd: ytd };
 }
 
 // ---------- Moves made in the app (drag, swap AM/PM, edit) write back to the plan sheet ----------
@@ -432,6 +433,28 @@ function stravaCallbackInner_(p, props) {
   return HtmlService.createHtmlOutput('<h2 style="font-family:sans-serif">Strava connected ✓</h2><p style="font-family:sans-serif">Copied ' + n +
     ' activities into your training plan. It now syncs every hour; Garmin activities show up in 2nd Brain automatically. You can close this tab.</p>');
 }
+// Year-to-date hours by sport from Strava, cached 6 h.
+function ytd_() {
+  var p = PropertiesService.getScriptProperties(), c = p.getProperty('YTD_CACHE');
+  if (c) { var o = JSON.parse(c); if (Date.now() - o.at < 6 * 3600 * 1000) return o.h; }
+  var tok = stravaToken_(), y = new Date().getFullYear(), after = Math.floor(new Date(y, 0, 1).getTime() / 1000);
+  var h = { run: 0, bike: 0, swim: 0, lift: 0, yoga: 0 };
+  for (var page = 1; page < 8; page++) {
+    var res = UrlFetchApp.fetch('https://www.strava.com/api/v3/athlete/activities?per_page=200&page=' + page + '&after=' + after,
+      { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    var list = JSON.parse(res.getContentText());
+    if (!Array.isArray(list) || !list.length) break;
+    list.forEach(function (a) {
+      var t = String(a.sport_type || a.type), k = /Run/.test(t) ? 'run' : /Ride/.test(t) ? 'bike' : /Swim/.test(t) ? 'swim' : /Weight|Crossfit|Workout/.test(t) ? 'lift' : /Yoga|Pilates/.test(t) ? 'yoga' : '';
+      if (k) h[k] += (a.moving_time || 0) / 3600;
+    });
+    if (list.length < 200) break;
+  }
+  Object.keys(h).forEach(function (k) { h[k] = Math.round(h[k] * 10) / 10; });
+  p.setProperty('YTD_CACHE', JSON.stringify({ at: Date.now(), h: h }));
+  return h;
+}
+
 function stravaToken_() {
   var p = PropertiesService.getScriptProperties();
   var r = UrlFetchApp.fetch('https://www.strava.com/oauth/token', { method: 'post', muteHttpExceptions: true, payload: {
@@ -512,13 +535,14 @@ function syncStravaInner_(p) {
       rows.push([Utilities.formatDate(d, tz, 'yyyy-MM-dd'), a.sport_type || a.type, Utilities.formatDate(d, tz, 'h:mm a'),
         Math.round((a.moving_time || a.elapsed_time || 0) / 6) / 10, Math.round((a.distance || 0) / 160.934) / 10,
         a.average_heartrate ? Math.round(a.average_heartrate) : '', a.max_heartrate ? Math.round(a.max_heartrate) : '',
-        a.suffer_score || '', a.name || '', String(a.id)]);
+        a.suffer_score || '', a.name || '', String(a.id), a.average_watts ? Math.round(a.average_watts) : '']);
     });
     page++;
   }
   if (rows.length) {
     rows.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
-    acts.getRange(acts.getLastRow() + 1, 1, rows.length, 10).setValues(rows);
+    acts.getRange(acts.getLastRow() + 1, 1, rows.length, 11).setValues(rows);
+    if (!acts.getRange(1, 11).getValue()) acts.getRange(1, 11).setValue('Avg W');
     // also fill Actual columns E–J on the plan row for each day (first activity; extra ones listed in Sport)
     var plan = book.getSheets()[0], pv = plan.getRange(3, 1, Math.max(plan.getLastRow() - 2, 1), 1).getValues(), at = {};
     pv.forEach(function (x, i) { var k = x[0] instanceof Date ? Utilities.formatDate(x[0], tz, 'yyyy-MM-dd') : String(x[0]).slice(0, 10); at[k] = i + 3; });

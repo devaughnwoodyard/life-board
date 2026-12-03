@@ -243,8 +243,22 @@ function sessions(){
  });
  return out;
 }
-const ratio=w=>w.kind==='run'&&w.mi&&actMi(w)?actMi(w)/w.mi:(Number(w.act&&w.act.min)||0)/(w.min||1);
-const hitT=w=>{if(!w.act||w.extra)return true;return ratio(w)>=(w.kind==='run'&&w.mi&&actMi(w)?.95:.9)};
+const ratio=w=>(Number(w.act&&w.act.min)||0)/(w.min||1);
+const hitT=w=>{if(!w.act||w.extra)return true;return ratio(w)>=.9};
+const mS=x=>{x=Math.round(x);return x>=60?hm(x):x+'m'};
+const pace=(min,d)=>{if(!min||!d)return '';const s=Math.round(min*60/d);return Math.floor(s/60)+':'+pad(s%60)};
+const tgtW=w=>{const t=String(w.title||'')+' '+String(w.sub||'');let m;const E=108;
+ if((m=t.match(/(\d+)×(\d+) min[^(@]*[@(]\s*(\d+)-(\d+) W\)?\s*w\/ (\d+) min/))){const n=+m[1],a=+m[2],r=+m[5],p=(+m[3]+ +m[4])/2,T=20+n*(a+r);return Math.round((20*E+n*a*p+n*r*100)/T)}
+ if((m=t.match(/(\d+)×(\d+) min @ 70\.3 power/))){const n=+m[1],a=+m[2],T=20+n*(a+3);return Math.round((20*E+n*a*120+n*3*100)/T)}
+ if((m=t.match(/last (\d+) min at 70\.3 effort/))&&w.min){const l=+m[1];return Math.round(((w.min-l)*E+l*120)/w.min)}
+ return 110};
+const swimM=w=>{const m=String(w.title||'').match(/([\d,]{3,})\s*m\b/);return m?+m[1].replace(/,/g,''):0};
+const sv=w=>{const a=w.act,done=w.st==='done'&&a&&!w.extra,k=w.kind,P=[];
+ P.push(done?mS(a.min)+'/'+mS(w.min):w.extra&&a?mS(a.min):mS(w.min));
+ if(k==='run'){const d=a&&(done||w.extra)?actMi(w):w.mi,t=a&&(done||w.extra)?a.min:w.min;if(d){P.push((+d).toFixed(d%1?1:0)+' mi');const pc=pace(t,d);if(pc)P.push(pc)}}
+ else if(k==='bike'){if(a&&(done||w.extra)){if(actMi(w))P.push(actMi(w).toFixed(1)+' mi');if(a.w)P.push(a.w+' W')}else P.push(tgtW(w)+' W')}
+ else if(k==='swim'){const m=a&&(done||w.extra)&&actMi(w)?Math.round(actMi(w)*1609.34/50)*50:swimM(w),t=a&&(done||w.extra)?a.min:w.min;if(m){P.push(m.toLocaleString()+' m');P.push(pace(t,m/100))}}
+ return P.filter(Boolean).join(' · ')};
 const pva=w=>{const a=tileVal(w),b=planV(w),u=a.match(/ (mi|min)$/),v=b.match(/ (mi|min)$/);return u&&v&&u[1]===v[1]?a.slice(0,-u[0].length)+' / '+b:a+' / '+b};
 const planV=w=>w.kind==='run'&&w.mi?w.mi+' mi':dur(w.min);
 const actMi=w=>w.act&&Number(w.act.mi)?Number(w.act.mi):0;
@@ -274,7 +288,7 @@ async function refresh(force){
  try{
   await pushPlan();
   const r=await api({action:'plan'});
-  if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||''}
+  if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||'';if(r.ytd){cfg.ytd=r.ytd}}
   loadErr=rows.length?'':'Your plan sheet came back empty.';
   try{await syncMsgs()}catch(e){}
   ls.set('tr-at',Date.now());persist();saveCfg();render();if(force)toast('Synced.');
@@ -332,7 +346,7 @@ function render(){
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
-const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span></b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='done'&&!w.extra?pva(w):w.st==='miss'?'missed':tileVal(w)}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</span></button>`};
+const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span></b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</span></button>`};
 const tileOld=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 function weekV(){
  const ws=st.week,days=[...Array(7)].map((_,i)=>add(ws,i)),T=today(),all=sessions().filter(w=>w.date>=ws&&w.date<=days[6]);
@@ -406,9 +420,7 @@ const BASE={'2026-09-07':[1.9,0,0,.5,.2],'2026-09-14':[1.9,0,0,1.8,.3],'2026-09-
 const LF={run:1,bike:.8,swim:.9,lift:.6,yoga:.25};
 function seasonV(){
  const T=today(),cur=PH.find(p=>T>=p[0]&&T<=p[1]);
- const Y={run:324.6,bike:41.8,swim:325,lift:62.6,yoga:14.0};
- rows.forEach(r=>{if(r.date<='2026-12-01'||r.date.slice(0,4)!==T.slice(0,4))return;(r.acts||[]).forEach(a=>{const k=ACT(String(a.sport||''));if(k==='run'||k==='bike')Y[k]+=Number(a.mi)||0;else if(k==='lift'||k==='yoga')Y[k]+=(Number(a.min)||0)/60;else if(k==='swim')Y.swim+=(Number(a.mi)||0)*1760})});
- if(T.slice(0,4)!=='2026')Object.keys(Y).forEach(k=>Y[k]=0);
+ const Y=cfg.ytd||null;
  const end=add(T,183),wk=(a,b)=>Math.max(1,Math.round((D(b)-D(a)+864e5)/6048e5));
  const TY=n=>/recovery|transition/i.test(n)?'Recovery':/taper/i.test(n)?'Taper':/specific|sharpen/i.test(n)?'Peak':/build/i.test(n)?'Build':'Base';
  const TC={Recovery:'#8A8D95',Base:'#22B8A7',Build:'#3D8BFD',Peak:'#F5B544',Taper:'#A3E635'};
@@ -425,7 +437,7 @@ function seasonV(){
  <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px">
   <div class="hc" style="padding:9px 11px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;overflow:hidden"><div class="k">Phases</div>${PL.map(x=>`<div style="display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:7px;align-items:center;font-size:11.5px"><i style="width:8px;height:8px;border-radius:50%;background:${TC[x.ty]}"></i><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="${x.now?'color:#FF3B30':''}">${esc(x.n)}</b> <span class="num" style="color:var(--mu);font-size:10px">${fmtD(x.d)}</span></span><span class="num" style="color:${x.now?'#FF3B30':'var(--mu)'};font-weight:${x.now?800:500}">${x.now?`wk ${ph.wk}/${ph.tot}`:x.w+' w'}</span></div>`).join('')}</div>
   <div style="display:flex;flex-direction:column;gap:7px">${RL.map(r=>`<div class="hc" style="flex:1;padding:9px 11px;display:flex;flex-direction:column;justify-content:space-between;${r.n.includes('Steph')?'':'background:#FF3B30;box-shadow:none;color:#fff'}"><b style="font-size:12.5px;line-height:1.15">${esc(r.n)}</b><div class="row sp" style="align-items:flex-end"><span class="num" style="font-size:10.5px;opacity:.85">${fmtD(r.d)}</span><span><b class="num" style="font-size:24px;line-height:1">${rc(r.d)}</b><span style="font-size:10px;opacity:.85"> d</span></span></div></div>`).join('')}</div></div>
- <div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run',Y.run,'mi'],['bike','Bike',Y.bike,'mi'],['swim','Swim',Y.swim,'yd'],['lift','Lift',Y.lift,'h'],['yoga','Yoga',Y.yoga,'h']].map(([k,l,v,u])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(v)}</b><small> ${u}</small></div>`).join('')}</div></div>`;
+ ${Y?`<div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run'],['bike','Bike'],['swim','Swim'],['lift','Lift'],['yoga','Yoga']].map(([k,l])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(Y[k]||0)}</b><small> h</small></div>`).join('')}</div></div>`:''}`;
 }
 const RACE=[['BMW Half with Steph','2026-12-13'],['Little Elm 70.3','2027-03-14'],['Tal Morrison','2027-04-24'],['BMW Marathon','2027-12-12']];
 /* Fitness: VDOT from Strava best efforts (training efforts read low; races reset it) */
