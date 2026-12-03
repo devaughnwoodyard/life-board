@@ -635,8 +635,9 @@ var COACH_RULES = [
  'You are DeVaughn\'s endurance coach. Plain, direct, practical. No jargon. Never cheerlead.',
  'Athlete: 32, Dallas. PRs 5K 17:05, half 1:22, marathon 2:59. ~17-20 run mi/wk now. Bike is weakest. Garmin says overreaching (Oct ~1 h/wk -> Nov 5.7-7.6 h). Blood donation Nov 28 2026: easy only until Dec 12; threshold from Dec 12; VO2 from Dec 19. Achilles/hip/knee history. No swimming until Jan 4 2027, then 1,000 m/wk +500 m/wk to 4,000.',
  'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); travel Apr 3-5 2027 only (no other trips); Dec 12 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
- 'Template: Mon rest. Tue AM track (speed/intervals; easy+strides until Dec 12), PM yoga. Wed AM easy bike, PM upper+core. Thu AM steady run, PM plyos+heavy legs. Fri AM (before 9) medium bike = bike quality day, easy if Sat is hard, PM upper B+core. Sat long run. Sun long bike (+brick last 8 wks before Little Elm).',
- 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening (5K time trial Dec 22; 10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 10 transition; May 11-Aug 1 summer base; Aug 2-Oct 17 marathon build; Oct 18-Nov 21 marathon specific; then taper.',
+ 'Template from Jan 4 2027: Mon AM swim (technique), rest otherwise (Feb 8-28 Mon PM upper B). Tue AM track, PM yoga. Wed AM easy bike, PM upper A+core. Thu AM swim, PM steady run then plyos+heavy legs. Fri AM swim before 9, PM bike quality (Feb 8-28: Fri is a continuous open-water practice swim only). Sat AM long run, PM upper B (Jan). Sun long bike (+brick last 8 wks before Little Elm). Swims only Mon/Thu/Fri and never stacked right after a bike; runs may move to evenings. Recovery weeks (Jan 25, Feb 15) are ~30% lighter.',
+ 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening, RUN + LIFT ONLY (10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 31 transition, run + lift; Jun 1-Aug 1 summer base (bike returns, no swim); Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
+ 'Off-sport windows (his rule, never add these sessions): NO bike Mar 15-May 31 2027. NO swim Mar 15-Dec 31 2027. Running a half PB does not need bike or swim maintenance.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
  'Talk like a person. Each change: what it was, what it is now, short reason.',
@@ -700,8 +701,21 @@ function fitnessNew_(p) {
   p.setProperty('FIT_DONE', JSON.stringify(done.slice(-200)));
   return count;
 }
-// No swimming in the plan before Jan 1, 2027 (his rule), whatever the model proposes.
-function noEarlySwim_(days) { (days || []).forEach(function (d) { if (String(d.date) >= '2027-01-01') return; ['am', 'pm'].forEach(function (k) { var c = d[k]; if (c && /swim/i.test(String(c[0]) + ' ' + String(c[1]))) d[k] = ['', '', '']; }); }); }
+// His off-sport windows, whatever the model proposes: no swim before Jan 1 2027 or Mar 15-Dec 31 2027; no bike Mar 15-May 31 2027.
+function noEarlySwim_(days) {
+  (days || []).forEach(function (d) {
+    var t = String(d.date), noSwim = t < '2027-01-01' || (t >= '2027-03-15' && t <= '2027-12-31'), noBike = t >= '2027-03-15' && t <= '2027-05-31';
+    if (!noSwim && !noBike) return;
+    ['am', 'pm'].forEach(function (k) {
+      var c = d[k]; if (!c || !c[0]) return;
+      var sp = String(c[0]).split(' + '), ti = String(c[1] || '').split(' | '), mn = String(c[2] || '').split('+');
+      if (sp.length !== ti.length) { sp = [String(c[0])]; ti = [String(c[1] || '')]; mn = [String(c[2] || '')]; }
+      var keep = [];
+      sp.forEach(function (x, i) { var bad = (noSwim && /swim/i.test(x)) || (noBike && /bike|ride|spin/i.test(x)); if (!bad) keep.push(i); });
+      d[k] = keep.length ? [keep.map(function (i) { return sp[i]; }).join(' + '), keep.map(function (i) { return ti[i]; }).join(' | '), keep.map(function (i) { return mn[i]; }).join('+')] : ['', '', ''];
+    });
+  });
+}
 
 // ---------- Live chat: every message gets a reply; plan changes come back as a suggestion card ----------
 var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-2 short plain sentences (max 35 words), like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027.';
