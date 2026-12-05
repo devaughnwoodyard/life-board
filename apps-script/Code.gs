@@ -635,7 +635,7 @@ var COACH_RULES = [
  'You are DeVaughn\'s endurance coach. Plain, direct, practical. No jargon. Never cheerlead.',
  'Athlete: 32, Dallas. PRs 5K 17:05, half 1:22, marathon 2:59. ~17-20 run mi/wk now. Bike is weakest. Garmin says overreaching (Oct ~1 h/wk -> Nov 5.7-7.6 h). Blood donation Nov 28 2026: easy only until Dec 12; threshold from Dec 12; VO2 from Dec 19. Achilles/hip/knee history. No swimming until Jan 4 2027, then 1,000 m/wk +500 m/wk to 4,000.',
  'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); travel Apr 3-5 2027 only (no other trips); Dec 12 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
- 'Template from Jan 4 2027: Mon AM swim (technique), rest otherwise (Feb 8-28 Mon PM upper B). Tue AM track, PM yoga. Wed AM easy bike, PM upper A+core. Thu AM swim, PM steady run then plyos+heavy legs. Fri AM swim before 9, PM bike quality (Feb 8-28: Fri is a continuous open-water practice swim only). Sat AM long run, PM upper B (Jan). Sun long bike (+brick last 8 wks before Little Elm). Swims only Mon/Thu/Fri and never stacked right after a bike; runs may move to evenings. Recovery weeks (Jan 25, Feb 15) are ~30% lighter.',
+ 'Template from Jan 4 2027: Mon AM swim (technique), rest otherwise (Feb 8-28 Mon PM upper B). Tue AM track, PM upper A+core (his change Dec 5 2026, applies now too). Wed AM easy bike, PM yoga. Thu AM swim, PM steady run then plyos+heavy legs. Fri AM swim before 9, PM bike quality (Feb 8-28: Fri is a continuous open-water practice swim only). Sat AM long run, PM upper B (Jan). Sun long bike (+brick last 8 wks before Little Elm). Never bike two days in a row (his rule). Swims only Mon/Thu/Fri and never stacked right after a bike; runs may move to evenings. Recovery weeks (Jan 25, Feb 15) are ~30% lighter.',
  'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening, RUN + LIFT ONLY (10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 31 transition, run + lift; Jun 1-Aug 1 summer base (bike returns, no swim); Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
  'Off-sport windows (his rule, never add these sessions): NO bike Mar 15-May 31 2027. NO swim Mar 15-Dec 31 2027. Running a half PB does not need bike or swim maintenance.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
@@ -659,15 +659,9 @@ function coach_(b) {
     '\nRecent messages and blocked days:\n' + JSON.stringify(msgs) +
     '\nReply with JSON only: {"focus":{"name":"short phase name","line":"one plain sentence"},"saw":["2-4 short lines"],' +
     '"changes":[{"date":"YYYY-MM-DD","what":"workout name","from":"old","to":"new","why":"short reason"}],' +
-    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],' +
-    '"load":"e.g. 6.6 h last 7 days, usual 6.8 h, no spike","message":"2-3 plain sentences"}. "days" = full new rows only for days you change (from today forward). No changes -> empty arrays.';
-  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: 3000, system: COACH_RULES, messages: [{ role: 'user', content: ask }] })
-  });
-  if (res.getResponseCode() !== 200) return { ok: false, error: 'Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200) };
-  var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/), o = JSON.parse(m ? m[0] : txt);
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],' +
+    '"load":"e.g. 6.6 h last 7 days, usual 6.8 h, no spike","message":"2-3 plain sentences"}. "days" = full new rows only for days you change (from today forward). No changes -> empty arrays. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).';
+  var o = claude_(COACH_RULES, ask, 4000);
   var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
   noEarlySwim_(o.days);
   // Never change the plan on its own: changes wait for "Make the changes".
@@ -729,7 +723,7 @@ function chat_(b) {
   var o = claude_(COACH_RULES + '\n' + MORNING_RULES + '\n' + CHAT_RULES, 'Now: ' + now + ' (today ' + day + ').\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done with HR): ' + JSON.stringify(win) +
     '\nToday\'s battery: ' + JSON.stringify(bat || {}) + '\nBlocked days: ' + JSON.stringify(blocks) + '\nRecent conversation: ' + JSON.stringify(msgs) +
     '\nHe just wrote: "' + text.replace(/"/g, "'") + '"' +
-    '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],"note":"where moved work goes / what stays (only with changes)"}', 1500);
+    '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes / what stays (only with changes)"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 4000);
   noEarlySwim_(o.days);
   var id = 'c' + Date.now(), msg = { id: id, from: 'coach', at: new Date().toISOString(), text: o.reply || 'Got it.' };
   if ((o.days || []).length) {
@@ -870,14 +864,36 @@ function sleep_(b) {
 function claude_(system, ask, max) {
   var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
   if (!key) throw new Error('no key');
-  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: max || 2000, system: system, messages: [{ role: 'user', content: ask }] })
-  });
-  if (res.getResponseCode() !== 200) throw new Error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
-  var txt = textOf_(res), m = txt.match(/\{[\s\S]*\}/);
-  return JSON.parse(m ? m[0] : txt);
+  var model = p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', msgs = [{ role: 'user', content: ask }], err = null;
+  for (var attempt = 0; attempt < 2; attempt++) {
+    var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: model, max_tokens: Math.max(max || 2000, 4000), system: system, messages: msgs })
+    });
+    if (res.getResponseCode() !== 200) throw new Error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+    var txt = textOf_(res);
+    try { return parseJson_(txt); } catch (e) {
+      err = e; console.warn('Coach JSON failed (try ' + (attempt + 1) + '): ' + e.message + '\n' + txt.slice(0, 3000));
+      msgs = msgs.concat([{ role: 'assistant', content: txt || '{}' }, { role: 'user', content: 'That was not valid JSON (' + e.message + '). Send the same answer again as valid JSON only: every string in double quotes, minutes as a quoted string like "45", mi as a number or 0.' }]);
+    }
+  }
+  throw new Error('Coach reply was not valid JSON after a retry: ' + err.message);
+}
+// Pull the JSON object out of a reply and fix the slips models make most: fences, trailing commas,
+// unquoted values in arrays (45 min), empty or placeholder "mi".
+function parseJson_(txt) {
+  var t = String(txt || '').replace(/```(?:json)?/gi, ''), a = t.indexOf('{'), z = t.lastIndexOf('}');
+  if (a >= 0 && z > a) t = t.slice(a, z + 1);
+  try { return JSON.parse(t); } catch (e1) {
+    var f = t
+      .replace(/[“”]/g, '"')
+      .replace(/:\s*number_or_empty/g, ':0')
+      .replace(/"mi"\s*:\s*(?=[,}\]])/g, '"mi":0')
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/([\[,]\s*)(-?\d+(?:\.\d+)?\s*[A-Za-z][^,\]"\n]*?)(\s*[,\]])/g, '$1"$2"$3');
+    try { return JSON.parse(f); } catch (e2) { throw e1; }
+  }
 }
 var MORNING_RULES = 'Morning battery bands: 70+ as planned. 50-69 as planned, easy days truly easy, no extra reps. 35-49 lighten today: hard -> easy of equal or shorter length; steady run -> easy about -20%; plyos and heavy legs -> upper body + mobility; keep the weekend long run unless tomorrow also looks low. Under 35: rest or <=30 min easy + mobility. Moved work: never heavy legs within 24 h before a long run or 48 h before Tuesday track, no back-to-back hard days, never make up missed volume.';
 function morningCoach_(day, doc) {
@@ -886,7 +902,7 @@ function morningCoach_(day, doc) {
     '\nPlan rows: ' + JSON.stringify(win) +
     '\nPropose changes for today (and where dropped work goes, if anywhere). Do not change anything if the plan already fits the battery.' +
     '\nReply with JSON only: {"text":"one plain sentence of why, with the real numbers","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old with distance/time","to":"new with distance/time"}],' +
-    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","minutes"],"pm":["sport","session","minutes"],"mi":number_or_empty}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.');
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.');
   noEarlySwim_(o.days);
   if (!(o.days || []).length) return null;
   var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
