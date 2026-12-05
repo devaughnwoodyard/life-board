@@ -233,7 +233,7 @@ function sessions(){
    s=s||[];const sp=String(s[0]||'').split(/\s*\+\s*/),ss=String(s[1]||'').split(/\s+\|\s+/),mm=String(s[2]==null?'':s[2]).split('+');
    const parts=ss.length>1&&sp.length===ss.length?ss.map((x,i)=>[sp[i],x,mm[i],i]):[[s[0],s[1],s[2],0]];
    parts.forEach(([sport,title,mins,i])=>{const k=KIND(String(sport||''))||KIND(String(title||''));if(!k||!title)return;
-    day.push({id:p.date+'-'+slot+'-'+i,date:p.date,slot,kind:k,sport:String(sport||SPORT[k]),title:String(title).trim(),min:Number(mins)||30,mi:0})});
+    day.push({id:p.date+'-'+slot+'-'+i,date:p.date,slot,kind:k,sport:String(sport||SPORT[k]),title:String(title).trim(),min:Number(mins)||30,mi:0,bail:String(p.bail||'').trim()})});
   });
   const runs=day.filter(w=>w.kind==='run');if(runs.length&&Number(p.mi)){const l=runs.reduce((a,b)=>a.min>=b.min?a:b);l.mi=Number(p.mi)}
   const take=(w,a)=>{a.used=1;w.act=a};
@@ -571,7 +571,7 @@ function editSheet(id){
 }
 function drawEdit(){
  const w=draft,ws=monday(w.date),isRun=w.kind==='run';
- open(`<div class="row sp"><div><div class="k">${DN[(D(w.orig.slice(0,10)).getDay()+6)%7]} ${fmtD(w.orig.slice(0,10))} · ${w.slot}${w.st==='done'?' · done':''}</div><input id="ttl" value="${esc(w.title)}" style="font:700 19px Inter,sans-serif;background:transparent;border:0;padding:4px 0" aria-label="Workout name"></div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
+ open(`<div class="row sp" style="align-items:flex-start"><div style="flex:1;min-width:0"><div class="k">${DN[(D(w.orig.slice(0,10)).getDay()+6)%7]} ${fmtD(w.orig.slice(0,10))} · ${w.slot}${w.st==='done'?' · done':''}</div><textarea id="ttl" rows="${Math.min(12,Math.max(1,Math.ceil(String(w.title||'').length/34)))}" style="display:block;width:100%;font:600 15px/1.35 Inter,sans-serif;color:inherit;background:transparent;border:0;padding:4px 0;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Workout name">${esc(w.title)}</textarea>${w.bail?`<div style="font:500 13px/1.35 Inter,sans-serif;color:var(--mu);margin-top:4px">${esc(w.bail)}</div>`:''}</div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
  ${w.act?`<div class="card" style="padding:8px 12px;font-size:13px">From Strava: <b>${esc(w.act.name||'')}</b> · ${Math.round(w.act.min)} min${w.act.mi?' · '+Number(w.act.mi).toFixed(2)+' mi':''}${w.act.hr?' · HR '+w.act.hr:''}</div>`:''}
  ${isRun?`<div><span class="lbl">Distance</span><div class="stp"><button type="button" data-st="mi:-0.5" aria-label="Less">−</button><div>${w.mi||0} mi<small>about ${hm(Math.round((w.mi||0)*9))}</small></div><button type="button" data-st="mi:0.5" aria-label="More">+</button></div></div>`:''}
  <div><span class="lbl">Time</span><div class="stp"><button type="button" data-st="min:-5" aria-label="Less time">−</button><div>${dur(w.min)}</div><button type="button" data-st="min:5" aria-label="More time">+</button></div></div>
@@ -594,7 +594,7 @@ const redraw=()=>draft&&draft.add?drawAdd():drawEdit();
 function stackSheet(d,sl){
  const l=sessions().filter(w=>w.date===d&&w.slot===sl);
  open(`<div class="row sp"><b style="font:800 20px Inter,sans-serif">${DN[(D(d).getDay()+6)%7]} ${fmtD(d)} · ${sl}</b><button type="button" class="sub" data-close style="padding:10px">Close</button></div>
- <div style="display:flex;flex-direction:column;gap:6px">${l.map(w=>`<button type="button" class="stk" data-edit="${esc(w.id)}"><i style="width:10px;height:34px;border-radius:5px;background:${HEX[w.kind]};flex:none"></i><span style="flex:1"><b style="display:block">${esc(shortName(w.title))}</b><span class="sub">${tileVal(w)}${w.st==='done'?' · done ✓':''}</span></span><span class="sub">Move ›</span></button>`).join('')}</div>`);
+ <div style="display:flex;flex-direction:column;gap:6px">${l.map(w=>`<button type="button" class="stk" data-edit="${esc(w.id)}"><i style="width:10px;height:34px;border-radius:5px;background:${HEX[w.kind]};flex:none"></i><span style="flex:1;min-width:0"><b style="display:block;white-space:normal;overflow-wrap:anywhere">${esc(w.title)}</b><span class="sub">${tileVal(w)}${w.st==='done'?' · done ✓':''}</span></span><span class="sub">Move ›</span></button>`).join('')}</div>`);
 }
 function blockSheet(date){
  const ws=monday(date),cur=blockOn(date);
