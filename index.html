@@ -160,6 +160,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .tr.race i{background:var(--ink);box-shadow:0 0 0 2px var(--ink)}.tr.race b{font-weight:800}
 .tr.now i{background:#FF3B30;box-shadow:0 0 0 2px #FF3B30}.tr.now b{color:#FF3B30;font-size:16px;font-weight:800}
 @media (max-height:700px){.tr b{font-size:12.5px}.tr.now b{font-size:14.5px}}
+@media (max-height:700px){.card.today{display:none!important}}
 </style>
 </head>
 <body>
@@ -174,6 +175,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
+const APPV='36'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -341,14 +343,46 @@ const clearCoach=()=>{Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='
 function render(){
  document.body.classList.remove('dragging');
  scr.innerHTML=st.tab==='week'?(st.mode==='month'?monthV():weekV()):st.tab==='coach'?coachV():st.tab==='fitness'?fitnessV():seasonV();
- document.getElementById('nav').innerHTML=[['week','Week'],['coach','Coach'],['fitness','Fitness'],['season','Season']].map(([k,l])=>`<button type="button" data-tab="${k}" ${st.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
+ const pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length;
+ document.getElementById('nav').innerHTML=[['week','Week'],['coach','Coach'],['fitness','Fitness'],['season','Season']].map(([k,l])=>`<button type="button" data-tab="${k}" ${st.tab===k?'aria-current="page"':''}${k==='coach'&&pend?` aria-label="Coach, ${pend} suggestion${pend>1?'s':''} waiting"`:''} style="position:relative">${l}${k==='coach'&&pend?`<i class="num" style="position:absolute;top:7px;left:calc(50% + 18px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#FF3B30;color:#fff;font:800 10px/16px Inter,sans-serif;font-style:normal">${pend}</i>`:''}</button>`).join('');
  if(st.tab==='coach'){const t=document.getElementById('thr');if(t)t.scrollTop=t.scrollHeight}
  if(st.tab==='fitness'){const g=document.getElementById('fsvg');if(g&&g.clientWidth){const h=Math.max(170,Math.min(460,Math.round(320*g.clientHeight/g.clientWidth)));if(Math.abs(h-FH)>6){FH=h;render()}}}
 }
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
-const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(shortName(w.title))}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span></span></button>`};
+// The bit of a workout worth seeing on a small tile: "8×200 m", "30/15s", "Long 10 mi", "Upper A".
+const keyName=(t,k)=>{t=String(t||'').trim();if(!t)return 'Workout';let m;const lo=t.toLowerCase();
+ if(/time trial|\btt\b/.test(lo)&&(m=t.match(/\b(\d+(?:\.\d+)?\s*(?:k|km|mi))\b/i)))return m[1].replace(/\s+/g,'').toUpperCase().replace('MI',' mi')+' TT';
+ if(/ftp test/.test(lo))return 'FTP test';
+ if(/half|marathon|70\.3|ironman/.test(lo)&&/race|not a race|bmw|tal morrison|little elm/.test(lo))return shortName(t.split(/[:(]/)[0]);
+ if(/shakeout/.test(lo)){const d=t.match(/(\d+(?:\.\d+)?)\s*mi\b/i);return 'Shakeout'+(d?' '+d[1]+' mi':'')}
+ if(k==='run'&&/strides/.test(lo)&&!/no strides/.test(lo)&&!/[×x]\s*\d+\s*(m|km|k|mi)\b/i.test(t)){const d=t.match(/(\d+(?:\.\d+)?)\s*mi\b/i);return (d?d[1]+' mi':'Easy')+' + strides'}
+ if((m=t.match(/(\d+)\s*\/\s*(\d+)\s*s\b/)))return m[1]+'/'+m[2]+'s';
+ if((m=t.match(/(\d+)\s*[×x]\s*(\d+)\s*[×x]\s*\(?\s*(\d+)\s*s/i)))return m[1]+'×'+m[2]+' '+m[3]+'s';
+ if((m=t.match(/(\d+)\s*[×x]\s*([\d.,]+)\s*(m|km|k|mi|min|s)\b/i)))return m[1]+'×'+m[2]+(m[3].toLowerCase()==='s'?'s':' '+m[3].toLowerCase());
+ if(k==='lift'){if((m=t.match(/upper\s*([ab])\b/i)))return 'Upper '+m[1].toUpperCase();if(/plyo/i.test(t)&&/leg/i.test(t))return 'Plyos + legs';if(/leg/i.test(t))return /heavy/i.test(t)?'Legs heavy':'Legs';if(/core/i.test(t))return 'Core';return shortName(t)}
+ if(k==='yoga')return 'Yoga';
+ if(k==='swim'){if((m=t.match(/([\d,]{3,})\s*m\b/)))return (/open.?water|ows/i.test(t)?'OW ':'Swim ')+m[1]+' m';return /technique|drill/i.test(t)?'Technique':'Swim'}
+ const mi=(m=t.match(/(\d+(?:\.\d+)?)\s*mi\b/i))?m[1]+' mi':'',mn=(m=t.match(/(\d+)\s*min\b/i))?m[1]+'m':'';
+ if(/shakeout/.test(lo))return 'Shakeout'+(mi?' '+mi:'');
+ if(/long (run|ride)/.test(lo))return k==='bike'?'Long ride':'Long'+(mi?' '+mi:'');
+ if(/sweet ?spot/.test(lo))return 'Sweet spot';
+ if(/threshold|tempo/.test(lo))return (/threshold/.test(lo)?'Threshold':'Tempo')+(mi?' '+mi:'');
+ if(/steady/.test(lo))return 'Steady'+(mi?' '+mi:'');
+ if(/strides/.test(lo)&&k==='run')return 'Easy'+(mi?' '+mi:'')+' + strides';
+ if(/easy|z2|recovery/.test(lo))return k==='bike'?'Easy bike':'Easy'+(mi?' '+mi:'');
+ return shortName(t)};
+// Split a workout sentence into its parts: "5 mi: 2 easy, 8×200 m …, 1 easy" -> header + warm-up / main / cool-down.
+const splitTop=x=>{const out=[];let d=0,cur='';for(const ch of x){if('(['.includes(ch))d++;if(')]'.includes(ch))d=Math.max(0,d-1);if(!d&&(ch===','||ch===';')){if(cur.trim())out.push(cur.trim());cur=''}else cur+=ch}if(cur.trim())out.push(cur.trim());return out};
+const wParts=w=>{const t=String(w.title||'').trim(),i=t.indexOf(':');let head='',body=t;
+ if(i>0&&i<40&&!/\d:\d/.test(t.slice(Math.max(0,i-1),i+2))){head=t.slice(0,i).trim();body=t.slice(i+1).trim()}
+ const it=splitTop(body);
+ const warm=it.some(x=>/warm|cool/i.test(x));
+ if(w.kind==='lift'||w.kind==='yoga'||it.length<2||!(warm||(head&&it.length>=3)))return {head,list:it.length>1?it:[],plain:it.length>1?'':body};
+ const lab=it.map((x,j)=>{const lo=x.toLowerCase();if(/warm/.test(lo)||(j===0&&/easy|z1|z2/.test(lo)))return 'Warm-up';if(/cool/.test(lo)||(j===it.length-1&&j>0&&/easy|z1|z2/.test(lo)))return 'Cool-down';return 'Main set'});
+ return {head,rows:it.map((x,j)=>[lab[j]==='Main set'&&lab[j-1]==='Main set'?'':lab[j],x])}};
+const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b>${ic(w.kind,HEX[w.kind],13)}<span>${esc(keyName(w.title,w.kind))}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#A7F3C0':'var(--c)'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span></span></button>`};
 const tileOld=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 function weekV(){
  const ws=st.week,days=[...Array(7)].map((_,i)=>add(ws,i)),T=today(),all=sessions().filter(w=>w.date>=ws&&w.date<=days[6]);
@@ -372,10 +406,13 @@ function weekV(){
   if(l.length>2)return `<div class="cell multi" data-cell="${d}|${sl}">${tile(l[0])}<button type="button" class="more" data-stack="${d}|${sl}">+${l.length-1} more · tap to move</button></div>`;
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
- </div>
+ <span class="num" aria-label="App version ${APPV}" style="align-self:flex-start;font:600 10px Inter,sans-serif;color:var(--mu);opacity:.55;letter-spacing:.02em">v${APPV}</span></div>
  <div class="row sp" style="margin-top:-4px"><div class="tot num"><em>Total</em><b>${hm(hD*60)}</b><small> / ${hm(hP*60)}</small></div><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
+ ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const l=all.filter(w=>w.date===T).sort((x,y)=>x.slot.localeCompare(y.slot)),tb=bat(T),pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length;if(!l.length&&!tb&&!pend)return '';
+  return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:4px;flex:none"><div class="row sp" style="gap:8px"><span class="k">Today</span><span class="row" style="gap:8px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%</span>`:''}</span></div>
+  ${l.length?l.map(w=>`<button type="button" data-view="${esc(w.id)}" style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;text-align:left;padding:0;min-width:0"><span class="k">${w.slot}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 12.5px Inter,sans-serif;color:var(--mu)"><b style="font:700 13px Inter,sans-serif;color:${HEX[w.kind]}">${esc(keyName(w.title,w.kind))}</b>&ensp;${esc(w.title)}</span><span class="sub num" style="font-size:11.5px">${w.st==='done'?'✓':w.st==='miss'?'missed':'›'}</span></button>`).join(''):'<span class="sub" style="font-size:12.5px">Rest day</span>'}</div>`})()}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span><span></span></div>
  ${days.map((d,i)=>{const bl=blockOn(d),has=all.some(w=>w.date===d);
   const bb=dayBat[d];
@@ -566,6 +603,20 @@ const ovl=document.getElementById('ovl');
 const close=()=>{ovl.innerHTML=''};
 const open=h=>{ovl.innerHTML=`<div class="sheetbg" data-close></div><div class="sheet" role="dialog">${h}</div>`};
 let draft=null;
+function viewSheet(id){
+ const w=sessions().find(x=>x.id===id);if(!w)return;const P=wParts(w),a=w.act,done=w.st==='done';
+ const row=(l,x)=>`<div style="display:grid;grid-template-columns:${l===null?'1fr':'76px minmax(0,1fr)'};gap:8px;padding:7px 0;border-top:1px solid var(--line)">${l===null?'':`<span class="k" style="padding-top:2px">${esc(l)}</span>`}<span style="font:500 14px/1.4 Inter,sans-serif;overflow-wrap:anywhere">${esc(x)}</span></div>`;
+ const tgt=[w.kind==='run'&&w.mi?w.mi+' mi':'',dur(w.min),w.kind==='bike'?'~'+tgtW(w)+' W avg':'',w.kind==='swim'&&swimM(w)?swimM(w).toLocaleString()+' m':''].filter(Boolean).join(' · ');
+ open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot} · ${esc(SPORT[w.kind]||w.kind)}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:4px">${ic(w.kind,HEX[w.kind],18)}<b style="font:800 22px/1.15 Inter,sans-serif">${esc(keyName(w.title,w.kind))}</b></div></div>
+  <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
+ <div class="card" style="padding:6px 12px 2px">${P.head?`<div style="font:700 14px/1.4 Inter,sans-serif;padding:6px 0">${esc(P.head)}</div>`:''}
+  ${P.rows?P.rows.map(([l,x])=>row(l,x)).join(''):P.list.length?P.list.map(x=>row(null,'• '+x)).join(''):`<div style="font:500 14px/1.45 Inter,sans-serif;padding:6px 0 8px;overflow-wrap:anywhere">${esc(P.plain||w.title)}</div>`}</div>
+ <div class="row sp" style="font-size:13px"><span class="k">Planned</span><b class="num">${tgt}</b></div>
+ ${a?`<div class="card" style="padding:8px 12px;font-size:13px;line-height:1.45"><span class="k">From Strava</span><br><b>${esc(a.name||SPORT[w.kind]||'')}</b> · ${Math.round(a.min)} min${a.mi?' · '+Number(a.mi).toFixed(2)+' mi':''}${w.kind==='run'&&a.mi?' · '+pace(a.min,a.mi)+'/mi':''}${a.hr?' · HR '+a.hr:''}${a.w?' · '+a.w+' W':''}</div>`:''}
+ ${w.bail?`<div style="font:500 13px/1.4 Inter,sans-serif;color:var(--mu)"><span class="k">If needed</span><br>${esc(w.bail)}</div>`:''}
+ ${w.extra?'':`<div class="acts"><button type="button" data-close>Close</button><button type="button" class="go" data-edit="${esc(w.id)}">Edit</button></div>`}`);
+}
 function editSheet(id){
  const w=sessions().find(x=>x.id===id);if(!w)return;draft={...w,orig:id,add:0};drawEdit();
 }
@@ -666,7 +717,8 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-set]')){settings();return}
  if(b=q('[data-retry]')){if(loadErr==='setup')settings();else{toast('Loading…');refresh(true)}return}
  if(b=q('[data-stack]')){const [d,sl]=b.dataset.stack.split('|');stackSheet(d,sl);return}
- if(b=q('.tile')){editSheet(b.dataset.id);return}
+ if(b=q('.tile,[data-view]')){viewSheet(b.dataset.id||b.dataset.view);return}
+ if(b=q('[data-tocoach]')){st.tab='coach';persist();render();return}
  if(b=q('[data-add]')){const [d,s]=b.dataset.add.split('|');addSheet(d,s);return}
  if(b=q('[data-bat]')){batSheet();return}
  if(b=q('[data-chk]')){const t=b.dataset.chk;if(t==='Trip'){blockSheet(today());return}addMsg({from:'me',kind:'checkin',text:t});
