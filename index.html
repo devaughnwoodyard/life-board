@@ -175,7 +175,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='40'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='41'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -259,8 +259,8 @@ const tgtW=w=>{const t=String(w.title||'')+' '+String(w.sub||'');let m;const E=1
 const swimM=w=>{const m=String(w.title||'').match(/([\d,]{3,})\s*m\b/);return m?+m[1].replace(/,/g,''):0};
 const sv=w=>{const a=w.act,done=w.st==='done'&&a&&!w.extra,k=w.kind,P=[];
  P.push(done?(a.min<60&&w.min<60?Math.round(a.min)+'/'+w.min+'m':mS(a.min)+'/'+mS(w.min)):w.extra&&a?mS(a.min):mS(w.min));
- if(k==='run'){const d=a&&(done||w.extra)?actMi(w):w.mi,t=a&&(done||w.extra)?a.min:w.min;if(d){P.push((+d).toFixed(d%1?1:0)+' mi');const pc=pace(t,d);if(pc)P.push(pc+'/mi')}}
- else if(k==='bike'){if(a&&(done||w.extra)){if(actMi(w))P.push(actMi(w).toFixed(1)+' mi');if(a.w)P.push(a.w+' W')}else P.push(tgtW(w)+' W')}
+ if(k==='run'){const d=a&&(done||w.extra)?actMi(w):w.mi,t=a&&(done||w.extra)?a.min:w.min;if(d){P.push((+d).toFixed(d%1?1:0)+' mi');const pc=pace(t,d);if(pc&&(a&&(done||w.extra)||!isQ(w.title)))P.push(pc+'/mi')}}
+ else if(k==='bike'){if(a&&(done||w.extra)){if(actMi(w))P.push(actMi(w).toFixed(1)+' mi');if(a.w)P.push(a.w+' W')}else{const bt=bikeT(w);if(bt&&!keyName(w.title,w.kind).includes(bt))P.push(bt)}}
  else if(k==='swim'){const m=a&&(done||w.extra)&&actMi(w)?Math.round(actMi(w)*1609.34/50)*50:swimM(w),t=a&&(done||w.extra)?a.min:w.min;if(m){P.push(m.toLocaleString()+' m');P.push(pace(t,m/100)+'/100')}}
  return P.filter(Boolean).join('&ensp;')};
 const pva=w=>{const a=tileVal(w),b=planV(w),u=a.match(/ (mi|min)$/),v=b.match(/ (mi|min)$/);return u&&v&&u[1]===v[1]?a.slice(0,-u[0].length)+' / '+b:a+' / '+b};
@@ -351,6 +351,20 @@ function render(){
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
 const shortName=t=>{t=String(t||'').trim();if(t.length<=16)return t;let s=t.split(/[:(]|\s(?:at|with|w\/|@|-|–)\s/i)[0].replace(/\b\d+(\.\d+)?\s*(min|mins|mi|h|hr|k|km|x)\b/gi,'').replace(/\s+/g,' ').trim();
  const w=s.split(' ');let o='';for(const x of w){if((o+' '+x).trim().length>16)break;o=(o+' '+x).trim()}o=o.replace(/[\s+&,/-]+$/,'');o=o||s.slice(0,16)||'Workout';return o.charAt(0).toUpperCase()+o.slice(1)};
+// Effort 0-5 per workout (his scale): easy run 4 mi = 1, 6 mi = 2; any swim >= 3; FTP test / time trial / race = 5. A day adds up to 10.
+const isQ=t=>/\d+\s*[×x]\s*\(?\s*\d|\d+\s*\/\s*\d+\s*s\b|vo2|threshold|tempo|sweet ?spot|interval|race.?pace|70\.3 (power|effort|pace)|@ ?(5k|10k|mp|hmp)/i.test(String(t||'').replace(/\d+\s*[×x]\s*\d+\s*s(ec)?\s*strides|strides/ig,''));
+const effW=w=>{const t=String(w.title||'').toLowerCase(),k=w.kind,mi=Number(w.mi)||Number((t.match(/(\d+(?:\.\d+)?)\s*mi\b/)||[])[1])||0,mn=Number(w.min)||0;
+ if(k==='yoga')return 0;
+ if(k==='lift')return /plyo/.test(t)||(/heavy/.test(t)&&/leg|squat|lower/.test(t))?3:/leg|squat|rdl|lower/.test(t)?2:1;
+ if(/time trial|ftp test|all-out|ramp test/.test(t)||(/\b(race|70\.3|ironman|marathon|half)\b/.test(t)&&/race day|\brace\b/.test(t)&&!/not a race|easy/.test(t)))return 5;
+ if(k==='swim'){const m=Number(((t.match(/([\d,]{3,})\s*m\b/)||[])[1]||'0').replace(/,/g,''));return m>=2000||/hard|threshold|css|race pace/.test(t)?5:m>=1500||/open.?water|ows|continuous/.test(t)?4:3}
+ if(k==='run'){const b=mi?(mi<=4?1:mi<=6?2:mi<=10?3:mi<=13.5?4:5):(mn<=40?1:mn<=60?2:mn<=100?3:4);return Math.min(5,isQ(t)?Math.max(4,b+2):/steady/.test(t)?b+1:b)}
+ if(k==='bike'){const b=mn<=60?1:mn<=90?2:mn<=150?3:mn<=210?4:5;return Math.min(5,isQ(t)?Math.max(4,b+2):b)}
+ return 1};
+const effD=(list,d)=>Math.min(10,list.filter(w=>w.date===d&&!w.extra).reduce((a,w)=>a+effW(w),0));
+const effC=e=>e>=8?'#FF3B30':e>=5?'#F5B544':'#4ADE80';
+// What a bike session is aiming for, from its text: "92-125 W", "30/15s", "FTP test", or nothing.
+const bikeT=w=>{const t=String(w.title||'');let m;if(/ftp test/i.test(t))return 'FTP test';if((m=t.match(/(\d+)\s*\/\s*(\d+)\s*s\b/)))return m[1]+'/'+m[2]+'s';if((m=t.match(/(\d{2,3})\s*[-–]\s*(\d{2,3})\s*W\b/)))return m[1]+'–'+m[2]+' W';if((m=t.match(/(\d{2,3})\s*W\b/)))return m[1]+' W';if((m=t.match(/\bZ([1-5])\b/i)))return 'Z'+m[1];return ''};
 // The bit of a workout worth seeing on a small tile: "8×200 m", "30/15s", "Long 10 mi", "Upper A".
 const keyName=(t,k)=>{t=String(t||'').trim();if(!t)return 'Workout';let m;const lo=t.toLowerCase();
  if(/time trial|\btt\b/.test(lo)&&(m=t.match(/\b(\d+(?:\.\d+)?\s*(?:k|km|mi))\b/i)))return m[1].replace(/\s+/g,'').toUpperCase().replace('MI',' mi')+' TT';
@@ -408,15 +422,18 @@ function weekV(){
  return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
  <div class="row" style="gap:6px;align-items:flex-start;flex:none"><button type="button" class="ico" data-bbq aria-label="Enter Body Battery now" title="Body Battery now" style="display:grid;place-items:center">${batt(60,18,9)}</button><span class="num" aria-label="App version ${APPV}" style="font:600 10px Inter,sans-serif;color:var(--mu);opacity:.55;letter-spacing:.02em">v${APPV}</span></div></div>
  <div class="row sp" style="margin-top:-4px"><div class="tot num"><em>Total</em><b>${hm(hD*60)}</b><small> / ${hm(hP*60)}</small></div><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
+ ${(()=>{const hd=days.filter(d=>effD(all,d)>=8),b2b=days.filter((d,i)=>i&&effD(all,d)>=8&&effD(all,days[i-1])>=8);if(!hd.length)return '';const bad=b2b.length||hd.length>2;
+  return `<div class="num" style="font:600 11.5px Inter,sans-serif;color:${bad?'#FF3B30':'var(--mu)'};margin:-4px 0 -2px">8+ effort days: ${hd.map(d=>DN[(D(d).getDay()+6)%7]).join(', ')}${b2b.length?` · ${b2b.map(d=>DN[(D(add(d,-1)).getDay()+6)%7]+'–'+DN[(D(d).getDay()+6)%7]).join(', ')} back to back`:hd.length>2?' · that\'s a lot for one week':''}</div>`})()}
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
- ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const l=all.filter(w=>w.date===T).sort((x,y)=>x.slot.localeCompare(y.slot)),tb=bat(T),pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length;if(!l.length&&!tb&&!pend)return '';
-  return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:4px;flex:none"><div class="row sp" style="gap:8px"><span class="k">Today</span><span class="row" style="gap:8px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%${tb.bbNow?` · BB ${tb.bbNow}`:''}</span>`:''}</span></div>
-  ${l.length?l.map(w=>`<button type="button" data-view="${esc(w.id)}" style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;text-align:left;padding:0;min-width:0"><span class="k">${w.slot}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 12.5px Inter,sans-serif;color:var(--mu)"><b style="font:700 13px Inter,sans-serif;color:${HEX[w.kind]}">${esc(keyName(w.title,w.kind))}</b>&ensp;${esc(w.title)}</span><span class="sub num" style="font-size:11.5px">${w.st==='done'?'✓':w.st==='miss'?'missed':'›'}</span></button>`).join(''):'<span class="sub" style="font-size:12.5px">Rest day</span>'}</div>`})()}
+ ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const tb=bat(T),pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length,ds=[0,1,2].map(n=>add(T,n)).filter(d=>d<=days[6]);
+  const line=d=>{const l=all.filter(w=>w.date===d&&!w.extra).sort((x,y)=>x.slot.localeCompare(y.slot)),e=effD(all,d),lab=d===T?'Today':DN[(D(d).getDay()+6)%7];
+   return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0"><span class="k"${d===T?' style="color:var(--ink)"':''}>${lab}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l.length?l.map(w=>`<button type="button" data-view="${esc(w.id)}" style="padding:0;font:700 13px Inter,sans-serif;color:${HEX[w.kind]}">${esc(keyName(w.title,w.kind))}${w.st==='done'?' ✓':''}</button>`).join('<span class="sub"> + </span>'):'<span class="sub" style="font-size:12.5px">Rest</span>'}</span>${e?`<i class="num" style="min-width:18px;padding:0 4px;border-radius:4px;font:800 10px/15px Inter,sans-serif;font-style:normal;text-align:center;color:#0C0D0F;background:${effC(e)}">${e}</i>`:'<span></span>'}</div>`};
+  return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:5px;flex:none">${pend||(tb&&tb.pct!=null)?`<div class="row" style="gap:8px;justify-content:flex-end;margin-bottom:-2px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0;margin-right:auto">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%${tb.bbNow?` · BB ${tb.bbNow}`:''}</span>`:''}</div>`:''}${ds.map(line).join('')}</div>`})()}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span><span></span></div>
  ${days.map((d,i)=>{const bl=blockOn(d),has=all.some(w=>w.date===d);
   const bb=dayBat[d];
-  return `<div class="gr${d===T?' now':''}"><button type="button" class="dl" data-day="${d}" aria-label="${DN[i]} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':DN[i]}</span><b class="num">${D(d).getDate()}</b></button>
+  return `<div class="gr${d===T?' now':''}"><button type="button" class="dl" data-day="${d}" aria-label="${DN[i]} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':DN[i]}</span><b class="num">${D(d).getDate()}</b>${(()=>{const e=effD(all,d);return e?`<i class="num" aria-label="Effort ${e} of 10" style="display:inline-block;margin-top:2px;min-width:18px;padding:0 4px;border-radius:4px;font:800 10px/15px Inter,sans-serif;font-style:normal;text-align:center;color:#0C0D0F;background:${effC(e)}${days.some((x,j)=>j===i-1&&effD(all,x)>=8)&&e>=8?';box-shadow:0 0 0 1.5px #fff':''}">${e}</i>`:''})()}</button>
   ${bl?`<div class="blk">${esc(bl.type)}${bl.kit&&bl.kit.length?' · '+esc(bl.kit.join(', ')):''}</div>`:cell(d,'AM',!has)+cell(d,'PM',!has)}<div class="rbat num${bb&&bb.fc?' fc':''}"${d===T&&bb?' data-bat role="button" aria-label="Today\'s battery"':''}>${bb?batt(bb.p,15,8)+'<b>'+bb.p+'</b>':''}</div></div>`}).join('')}
  </div>`;
 }
@@ -612,12 +629,14 @@ function moveCheck(id,date,slot){
  const list=sessions(),w=list.find(x=>x.id===id);if(!w)return {t:'',m:'',warn:0};
  const occ=list.filter(x=>x.date===date&&x.slot===slot&&!x.extra&&x.id!==id);
  const t=occ.length?`${DN[(D(date).getDay()+6)%7]} ${slot}: keeps both, with ${occ.length===1?occ[0].title:occ.length+' workouts'}`:`Move to ${DN[(D(date).getDay()+6)%7]} ${slot}`;
- const legs=x=>x.kind==='lift'&&/legs|plyo|squat|dead|lower/i.test(x.title),hard=x=>/track|interval|vo2|30\/15|threshold|tempo|speed|sweet|race.?pace/i.test(x.title),long=x=>x.kind==='run'&&/long/i.test(x.title);
+ const legs=x=>x.kind==='lift'&&/legs|plyo|squat|dead|lower/i.test(x.title),hard=x=>effW(x)>=4&&x.kind!=='swim',long=x=>x.kind==='run'&&/long/i.test(x.title);
  const on=d=>list.filter(x=>x.date===d&&x.id!==id&&!x.extra);
  let m='';
  if(legs(w)){if(on(add(date,1)).some(long)||(slot==='AM'&&on(date).some(long)))m='Heavy legs the night before your long run will cost you that run.';else if([1,2].some(n=>on(add(date,n)).some(x=>/track/i.test(x.title))))m='Heavy legs within 48 hours of Tuesday track.'}
  if(!m&&hard(w)&&[-1,1].some(n=>on(add(date,n)).some(hard)))m='That puts two hard days back to back.';
  if(!m&&long(w)&&on(add(date,-1)).some(legs))m='Heavy legs the day before. Your long run will feel it.';
+ if(!m&&w.kind==='bike'&&[-1,1].some(n=>on(add(date,n)).some(x=>x.kind==='bike')))m='That puts you on the bike two days in a row.';
+ if(!m){const sim=list.filter(x=>x.id!==id).concat([{...w,date,slot}]),e=d=>effD(sim,d);if(e(date)>=8&&(e(add(date,-1))>=8||e(add(date,1))>=8))m=`That makes ${e(date)}/10 next to another 8+ day.`;else if(e(date)>=9&&e(date)>effD(list,date))m=`That makes this day ${e(date)}/10.`}
  if(!m&&D(date).getDay()===1)m='Monday is your rest day.';
  return {t,m,warn:!!m};
 }
@@ -629,14 +648,22 @@ const open=h=>{ovl.innerHTML=`<div class="sheetbg" data-close></div><div class="
 let draft=null;
 function viewSheet(id){
  const w=sessions().find(x=>x.id===id);if(!w)return;const P=wParts(w),a=w.act,done=w.st==='done';
- const row=(l,x)=>`<div style="display:grid;grid-template-columns:${l===null?'1fr':'76px minmax(0,1fr)'};gap:8px;padding:7px 0;border-top:1px solid var(--line)">${l===null?'':`<span class="k" style="padding-top:2px">${esc(l)}</span>`}<span style="font:500 14px/1.4 Inter,sans-serif;overflow-wrap:anywhere">${esc(x)}</span></div>`;
- const tgt=[w.kind==='run'&&w.mi?w.mi+' mi':'',dur(w.min),w.kind==='bike'?'~'+tgtW(w)+' W avg':'',w.kind==='swim'&&swimM(w)?swimM(w).toLocaleString()+' m':''].filter(Boolean).join(' · ');
+ const row=(l,x)=>`<div style="display:grid;grid-template-columns:${l===null?'1fr':'76px minmax(0,1fr)'};gap:8px;padding:7px 0;border-top:1px solid var(--line)">${l===null?'':`<span class="k" style="padding-top:${l==='Main set'?5:2}px">${esc(l)}</span>`}<span style="font:${l==='Main set'?'700 17px/1.35':'500 14px/1.4'} Inter,sans-serif;overflow-wrap:anywhere">${esc(x)}</span></div>`;
+ const ef=effW(w),efH=`<span class="num" style="font:800 11px/18px Inter,sans-serif;padding:0 6px;border-radius:4px;color:#0C0D0F;background:${effC(ef*2)}">Effort ${ef}/5</span>`;
+ if(w.kind==='lift'||w.kind==='yoga'){
+  open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
+   <div style="display:flex;align-items:center;gap:10px;margin-top:6px">${ic(w.kind,HEX[w.kind],22)}<b style="font:800 28px/1.1 Inter,sans-serif">${esc(keyName(w.title,w.kind))}</b></div>
+   <div class="row" style="gap:8px;margin-top:8px"><b class="num" style="font-size:17px">${dur(a&&done?Math.round(a.min):w.min)}${a&&done?` <span class="sub" style="font-size:13px">of ${dur(w.min)}</span>`:''}</b>${efH}</div></div>
+   <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
+  <details style="font-size:13px"><summary class="sub" style="cursor:pointer;padding:4px 0">Details</summary><div style="padding:6px 0;line-height:1.45;color:var(--mu);overflow-wrap:anywhere">${esc(w.title)}</div></details>
+  ${w.extra?'':`<div class="acts"><button type="button" data-close>Close</button><button type="button" class="go" data-edit="${esc(w.id)}">Edit</button></div>`}`);return}
+ const tgt=[w.kind==='run'&&w.mi?w.mi+' mi':'',dur(w.min),w.kind==='bike'?bikeT(w):'',w.kind==='swim'&&swimM(w)?swimM(w).toLocaleString()+' m':''].filter(Boolean).join(' · ');
  open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot} · ${esc(SPORT[w.kind]||w.kind)}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
   <div style="display:flex;align-items:center;gap:8px;margin-top:4px">${ic(w.kind,HEX[w.kind],18)}<b style="font:800 22px/1.15 Inter,sans-serif">${esc(keyName(w.title,w.kind))}</b></div></div>
   <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
  <div class="card" style="padding:6px 12px 2px">${P.head?`<div style="font:700 14px/1.4 Inter,sans-serif;padding:6px 0">${esc(P.head)}</div>`:''}
   ${P.rows?P.rows.map(([l,x])=>row(l,x)).join(''):P.list.length?P.list.map(x=>row(null,'• '+x)).join(''):`<div style="font:500 14px/1.45 Inter,sans-serif;padding:6px 0 8px;overflow-wrap:anywhere">${esc(P.plain||w.title)}</div>`}</div>
- <div class="row sp" style="font-size:13px"><span class="k">Planned</span><b class="num">${tgt}</b></div>
+ <div class="row sp" style="font-size:13px"><span class="row" style="gap:8px"><span class="k">Planned</span>${efH}</span><b class="num">${tgt}</b></div>
  ${a?`<div class="card" style="padding:8px 12px;font-size:13px;line-height:1.45"><span class="k">From Strava</span><br><b>${esc(a.name||SPORT[w.kind]||'')}</b> · ${Math.round(a.min)} min${a.mi?' · '+Number(a.mi).toFixed(2)+' mi':''}${w.kind==='run'&&a.mi?' · '+pace(a.min,a.mi)+'/mi':''}${a.hr?' · HR '+a.hr:''}${a.w?' · '+a.w+' W':''}</div>`:''}
  ${w.bail?`<div style="font:500 13px/1.4 Inter,sans-serif;color:var(--mu)"><span class="k">If needed</span><br>${esc(w.bail)}</div>`:''}
  ${w.extra?'':`<div class="acts"><button type="button" data-close>Close</button><button type="button" class="go" data-edit="${esc(w.id)}">Edit</button></div>`}`);
@@ -648,7 +675,7 @@ function drawEdit(){
  const w=draft,ws=monday(w.date),isRun=w.kind==='run';
  open(`<div class="row sp" style="align-items:flex-start"><div style="flex:1;min-width:0"><div class="k">${DN[(D(w.orig.slice(0,10)).getDay()+6)%7]} ${fmtD(w.orig.slice(0,10))} · ${w.slot}${w.st==='done'?' · done':''}</div><textarea id="ttl" rows="${Math.min(12,Math.max(1,Math.ceil(String(w.title||'').length/34)))}" style="display:block;width:100%;font:600 15px/1.35 Inter,sans-serif;color:inherit;background:transparent;border:0;padding:4px 0;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Workout name">${esc(w.title)}</textarea>${w.bail?`<div style="font:500 13px/1.35 Inter,sans-serif;color:var(--mu);margin-top:4px">${esc(w.bail)}</div>`:''}</div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
  ${w.act?`<div class="card" style="padding:8px 12px;font-size:13px">From Strava: <b>${esc(w.act.name||'')}</b> · ${Math.round(w.act.min)} min${w.act.mi?' · '+Number(w.act.mi).toFixed(2)+' mi':''}${w.act.hr?' · HR '+w.act.hr:''}</div>`:''}
- ${isRun?`<div><span class="lbl">Distance</span><div class="stp"><button type="button" data-st="mi:-0.5" aria-label="Less">−</button><div>${w.mi||0} mi<small>about ${hm(Math.round((w.mi||0)*9))}</small></div><button type="button" data-st="mi:0.5" aria-label="More">+</button></div></div>`:''}
+ ${isRun?`<div><span class="lbl">Distance</span><div class="stp"><button type="button" data-st="mi:-0.5" aria-label="Less">−</button><div>${w.mi||0} mi<small>${isQ(w.title)?'time stays as set':'about '+hm(Math.round((w.mi||0)*(w.min&&w.mi?w.min/w.mi:10)))}</small></div><button type="button" data-st="mi:0.5" aria-label="More">+</button></div></div>`:''}
  <div><span class="lbl">Time</span><div class="stp"><button type="button" data-st="min:-5" aria-label="Less time">−</button><div>${dur(w.min)}</div><button type="button" data-st="min:5" aria-label="More time">+</button></div></div>
  <div><span class="lbl">Day</span><div class="chips" style="grid-template-columns:repeat(7,minmax(0,1fr))">${DN.map((d,i)=>`<button type="button" data-dd="${add(ws,i)}" aria-pressed="${add(ws,i)===w.date}">${d}</button>`).join('')}</div></div>
  <div class="chips" style="grid-template-columns:1fr 1fr">${['AM','PM'].map(s=>`<button type="button" data-sl="${s}" aria-pressed="${w.slot===s}">${s}</button>`).join('')}</div>
@@ -779,7 +806,7 @@ ovl.addEventListener('click',async e=>{
  if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
  if(b=q('[data-gocoach]')){close();st.tab='coach';persist();render();return}
  if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(b.closest('[data-sleepask]')){ls.set('tr-sleepask',today());close();toast('Got it.')}else batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
- if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi')draft.min=Math.round(draft.mi*9);redraw();return}
+ if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;const om=Number(draft.mi)||0,on=Number(draft.min)||0;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi'&&!isQ(draft.title))draft.min=Math.max(5,Math.round(draft.mi*(om&&on?on/om:10)));redraw();return}
  if(b=q('[data-dd]')){draft.title=document.getElementById('ttl').value;draft.date=b.dataset.dd;redraw();return}
  if(b=q('[data-sl]')){draft.title=document.getElementById('ttl').value;draft.slot=b.dataset.sl;redraw();return}
  if(b=q('[data-save]')){const list=sessions(),w=list.find(x=>x.id===draft.orig);if(!w)return close();const from=w.date;
