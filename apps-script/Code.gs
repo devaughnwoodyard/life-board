@@ -645,6 +645,12 @@ var COACH_RULES = [
  'STYLE (strict): Be brief. Lead with the decision. message: at most 2 short sentences. saw: at most 2 items, each under 8 words. why: under 8 words. Ask at most one question. Do not restate his data back to him, do not explain your rules (never say things like "nothing gets made up" or "no make-up volume"), do not mention Garmin, overreaching or load ratios unless he asks. Safety advice only when it matters, in one short clause. Changes you propose are NOT applied until he taps Make the changes: phrase them as a suggestion ("I\'d move…", "Want to…?"), never as done.'
 ].join('\n');
 
+// Goal times he sets in the app (Fitness > Edit), synced as collection "goals".
+function goalsLine_() {
+  var g = getDoc_('goals', 'goals'); if (!g || !g.t) return '';
+  var D = { '5K': 5000, '10K': 10000, 'Half': 21097.5, 'Full': 42195 }, f = function (s) { s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (x < 10 ? '0' : '') + x; };
+  return '\nHis goal times (set by him in the app; these replace any goal times above): ' + Object.keys(g.t).map(function (k) { var s = Number(g.t[k]); return k + ' ' + f(s) + ' (' + f(s / (D[k] / 1609.344)) + '/mi)'; }).join(', ') + '.';
+}
 function coach_(b) {
   var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
   if (!key) return { ok: false, error: 'no key' };
@@ -662,7 +668,7 @@ function coach_(b) {
     '"changes":[{"date":"YYYY-MM-DD","what":"workout name","from":"old","to":"new","why":"short reason"}],' +
     '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],' +
     '"load":"e.g. 6.6 h last 7 days, usual 6.8 h, no spike","message":"2-3 plain sentences"}. "days" = full new rows only for days you change (from today forward). No changes -> empty arrays. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).';
-  var o = claude_(COACH_RULES, ask, 4000);
+  var o = claude_(COACH_RULES + goalsLine_(), ask, 4000);
   var before = (o.days || []).map(function (d) { var x = window.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
   noEarlySwim_(o.days);
   // Never change the plan on its own: changes wait for "Make the changes".
@@ -721,7 +727,7 @@ function chat_(b) {
   var msgs = docs_('coach').sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); }).slice(-10).map(function (m) { return { from: m.from, at: m.at, text: m.text, kind: m.kind, changes: m.changes, state: m.state }; });
   var bat = getDoc_('battery', day), blocks = docs_('blocks').filter(function (x) { return !x.gone && x.to >= day; });
   var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE MMM d, h:mm a');
-  var o = claude_(COACH_RULES + '\n' + MORNING_RULES + '\n' + DAY_RULES + '\n' + CHAT_RULES, 'Now: ' + now + ' (today ' + day + ').\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done with HR): ' + JSON.stringify(win) +
+  var o = claude_(COACH_RULES + goalsLine_() + '\n' + MORNING_RULES + '\n' + DAY_RULES + '\n' + CHAT_RULES, 'Now: ' + now + ' (today ' + day + ').\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done with HR): ' + JSON.stringify(win) +
     '\nToday\'s battery: ' + JSON.stringify(bat || {}) + '\nBlocked days: ' + JSON.stringify(blocks) + '\nRecent conversation: ' + JSON.stringify(msgs) +
     '\nHe just wrote: "' + text.replace(/"/g, "'") + '"' +
     '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes / what stays (only with changes)"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 4000, true);

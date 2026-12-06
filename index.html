@@ -175,7 +175,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='38'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='39'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -303,7 +303,7 @@ async function syncMsgs(){
  const sent=Object.keys(dirty),up=sent.map(id=>msgs[id]?{c:dirty[id],id,u:Date.now(),d:msgs[id]}:{c:dirty[id],id,u:Date.now(),del:1});
  const r=await api({action:'sync',since:cfg.trSince||0,rows:up});
  sent.forEach(id=>delete dirty[id]);cfg.trSince=r.now;
- (r.rows||[]).forEach(x=>{if(x.c==='fitness'){if(!x.del&&x.d&&x.d.date)msgs['fit-'+x.d.date]=Object.assign({c:'fitness'},x.d);return}if(x.c==='battery'){if(!x.del&&x.d&&x.d.date)msgs['bat-'+x.d.date]=Object.assign({c:'battery'},x.d);return}if(x.c!=='coach'&&x.c!=='blocks')return;if(x.del)delete msgs[x.id];else msgs[x.id]=Object.assign({c:x.c},x.d)});
+ (r.rows||[]).forEach(x=>{if(x.c==='fitness'){if(!x.del&&x.d&&x.d.date)msgs['fit-'+x.d.date]=Object.assign({c:'fitness'},x.d);return}if(x.c==='battery'){if(!x.del&&x.d&&x.d.date)msgs['bat-'+x.d.date]=Object.assign({c:'battery'},x.d);return}if(x.c==='goals'){if(!x.del&&x.d)msgs.goals=Object.assign({c:'goals',id:'goals'},x.d);return}if(x.c!=='coach'&&x.c!=='blocks')return;if(x.del)delete msgs[x.id];else msgs[x.id]=Object.assign({c:x.c},x.d)});
 }
 async function pushPlan(){
  const days=Object.values(planQ);if(!days.length)return;
@@ -506,15 +506,18 @@ const RACE=[['BMW Half with Steph','2026-12-13'],['Little Elm 70.3','2027-03-14'
 /* Fitness: VDOT from Strava best efforts (training efforts read low; races reset it) */
 const VD=(m,sec)=>{const t=sec/60,v=m/t,vo2=-4.6+0.182258*v+0.000104*v*v,pc=0.8+0.1894393*Math.exp(-0.012778*t)+0.2989558*Math.exp(-0.1932605*t);return vo2/pc};
 const predict=(V,m)=>{let lo=60,hi=36000;for(let i=0;i<50;i++){const x=(lo+hi)/2;VD(m,x)>V?lo=x:hi=x}return lo};
+const GDEF={'5K':990,'10K':2131,'Half':4710,'Full':9900};
+const G=()=>Object.assign({},GDEF,(msgs.goals&&msgs.goals.t)||{});
+const parseT=x=>{const p=String(x||'').trim().split(':').map(Number);if(!p.length||p.some(n=>!(n>=0)))return 0;return p.reduce((a,n)=>a*60+n,0)};
 const fmtT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+pad(m):m)+':'+pad(x)};
 const FSEED=[['2026-01-07',45.9,'2 mi 13:26'],['2026-05-08',45.8,'Mile 6:18'],['2026-06-23',46.0,'Mile 6:17'],['2026-07-30',48.9,'5K 20:20'],['2026-08-11',46.8,'2 mi 13:12'],['2026-08-18',50.5,'5K 19:46'],['2026-09-30',45.6,'2 mi 13:30'],['2026-11-07',46.2,'5K 21:20']];
 function fitV(){
  const T=today(),pts={};FSEED.forEach(([d,v,f])=>pts[d]={d,v,f});Object.values(msgs).filter(m=>m.c==='fitness'&&m.vdot).forEach(m=>{if(!pts[m.date]||pts[m.date].v<m.vdot)pts[m.date]={d:m.date,v:m.vdot,f:m.from}});
  const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a),top=P.reduce((a,b)=>b.v>a.v?b:a);
- const goal=Math.max(VD(21097.5,4710),VD(42195,9900)),x0=D(P[0].d),x1=D(T),W=300,H=118,L=24,R=8,lo=Math.min(42,Math.floor(Math.min(...P.map(p=>p.v))-1)),hi=Math.ceil(goal+1);
+ const goal=Math.max(VD(21097.5,G().Half),VD(42195,G().Full)),x0=D(P[0].d),x1=D(T),W=300,H=118,L=24,R=8,lo=Math.min(42,Math.floor(Math.min(...P.map(p=>p.v))-1)),hi=Math.ceil(goal+1);
  const x=d=>L+(D(d)-x0)/(x1-x0)*(W-L-R),y=v=>6+(H-22)*(1-(v-lo)/(hi-lo));
  let g='';[lo,Math.round((lo+hi)/2),hi].forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(q)}" y2="${y(q)}" stroke="#26282C"/><text x="${L-3}" y="${y(q)+3}" font-size="9" text-anchor="end" fill="#8A8D95">${q}</text>`);
- g+=`<line x1="${L}" x2="${W-R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#F5B544" stroke-dasharray="4 3"/><text x="${W-R}" y="${y(goal)-4}" font-size="9" text-anchor="end" fill="#F5B544">goal ${goal.toFixed(0)}: Tal 1:18:30 · BMW 2:45</text>`;
+ g+=`<line x1="${L}" x2="${W-R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#F5B544" stroke-dasharray="4 3"/><text x="${W-R}" y="${y(goal)-4}" font-size="9" text-anchor="end" fill="#F5B544">goal ${goal.toFixed(0)}: half ${fmtT(G().Half)} · full ${fmtT(G().Full)}</text>`;
  [0,3,6,9].forEach(n=>{const d=new Date(x0);d.setMonth(d.getMonth()+n);d.setDate(1);const s2=iso(d);if(s2>T)return;g+=`<text x="${x(s2)}" y="${H-3}" font-size="8.5" text-anchor="middle" fill="#8A8D95">${MON[d.getMonth()]}</text>`});
  g+=`<polyline points="${P.map(p=>x(p.d)+','+y(p.v)).join(' ')}" fill="none" stroke="${HEX.run}" stroke-width="2"/>`+P.map(p=>`<circle cx="${x(p.d)}" cy="${y(p.v)}" r="${p===cur?4.5:2.8}" fill="${p===cur?'#EEEFF1':HEX.run}"/>`).join('');
  const R4=[['5K',5000],['10K',10000],['Half',21097.5],['Full',42195]];
@@ -527,7 +530,7 @@ let FH=200;
 function fitnessV(){
  const T=today(),pts={};FSEED.forEach(([d,v,f])=>pts[d]={d,v,f});Object.values(msgs).filter(m=>m.c==='fitness'&&m.vdot).forEach(m=>{if(!pts[m.date]||pts[m.date].v<m.vdot)pts[m.date]={d:m.date,v:m.vdot,f:m.from}});
  const P=Object.values(pts).sort((a,b)=>a.d.localeCompare(b.d)),recent=P.filter(p=>p.d>=add(T,-56)),cur=(recent.length?recent:P.slice(-1)).reduce((a,b)=>b.v>a.v?b:a);
- const goal=Math.max(VD(21097.5,4710),VD(42195,9900));
+ const GG=G(),goal=Math.max(VD(21097.5,GG.Half),VD(42195,GG.Full));
  // daily load -> fitness (42-day) and fatigue (7-day)
  const K=['run','bike','swim','lift','yoga'],load={};
  Object.entries(BASE).forEach(([w,v])=>{for(let i=0;i<7;i++)load[add(w,i)]=v.reduce((a,h,j)=>a+h*60*LF[K[j]],0)/7});
@@ -553,7 +556,7 @@ function fitnessV(){
  const lb=bE[11],lf=ft[11];
  if(lb!=null)g+=`<circle cx="${X(11)}" cy="${yb(lb)}" r="4" fill="#4ADE80"/><text x="${X(11)+6}" y="${yb(lb)+4}" font-size="11" font-weight="800" fill="#4ADE80">${Math.round(lb)}</text>`;
  if(lf!=null)g+=`<circle cx="${X(11)}" cy="${yf(lf)}" r="4" fill="#EEEFF1"/><text x="${X(11)+6}" y="${yf(lf)+4}" font-size="11" font-weight="800" fill="#EEEFF1">${Math.round(lf)}</text>`;
- const R4=[['5K',5000,predict(goal,5000)],['10K',10000,predict(goal,10000)],['Half',21097.5,4710],['Full',42195,9900]];
+ const R4=[['5K',5000,GG['5K']],['10K',10000,GG['10K']],['Half',21097.5,GG.Half],['Full',42195,GG.Full]];
  const lg=[['Fitness','#EEEFF1',1],['Battery','#4ADE80',1],['Sleep','#A3E635',0],['Workouts',HEX.run,0]];
  const fx=x=>6+x*308,fy=x=>50-40/(1+Math.exp(-(x-.55)*8)),fp=fpos/100;
  const fr=`<svg viewBox="0 0 320 66" style="width:100%;height:auto;display:block" aria-label="Freshness ${word}"><defs><linearGradient id="frg" x1="0" x2="1"><stop offset="0" stop-color="#F2785C"/><stop offset=".4" stop-color="#F5B544"/><stop offset=".65" stop-color="#A3E635"/><stop offset="1" stop-color="#4ADE80"/></linearGradient></defs><polyline points="${[...Array(41)].map((_,i)=>fx(i/40).toFixed(1)+','+fy(i/40).toFixed(1)).join(' ')}" fill="none" stroke="url(#frg)" stroke-width="4" stroke-linecap="round"/><circle cx="${fx(fp)}" cy="${fy(fp)}" r="5.5" fill="#EEEFF1" stroke="#0C0D0F" stroke-width="2"/><text x="6" y="64" font-size="10" fill="#8A8D95">Fatigue</text><text x="314" y="64" font-size="10" fill="#8A8D95" text-anchor="end">Fresh</text></svg>`;
@@ -563,9 +566,21 @@ function fitnessV(){
  <div class="hc" style="flex:1;min-height:0;padding:11px 12px;display:flex;flex-direction:column;gap:8px">
   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;flex:1;min-height:0;display:block" id="fsvg" role="img" aria-label="Last 12 weeks: workouts, sleep, battery and fitness">${g}</svg>
   <div class="row" style="flex-wrap:wrap;gap:4px 12px;font:600 11px Inter,sans-serif;color:var(--mu)">${lg.map(([n,c,l])=>`<span class="row" style="gap:5px"><i style="width:${l?14:9}px;height:${l?3:9}px;border-radius:2px;background:${c}"></i>${n}</span>`).join('')}</div></div>
- <div class="hc" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px" class="k"><span></span><span>Now</span><span></span><span>Goal · VDOT</span></div>${R4.map(([l,m,gs])=>{const ps=predict(cur.v,m);return `<div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px"><b>${l}</b><b class="num" style="font-size:13.5px">${fmtT(ps)}</b><span style="height:7px;border-radius:4px;background:var(--s2);overflow:hidden"><i style="display:block;height:7px;border-radius:4px;width:${Math.min(100,gs/ps*100)}%;background:${HEX.run}"></i></span><span class="num" style="color:var(--mu);font-size:11.5px;white-space:nowrap">${fmtT(gs)} · <b style="color:var(--ink)">${VD(m,gs).toFixed(1)}</b></span></div>`}).join('')}</div>
+ <div class="hc" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px" class="k"><span></span><span>Now</span><span></span><span class="row" style="gap:8px;justify-content:flex-end">Goal · VDOT<button type="button" data-goals style="font:700 11px Inter,sans-serif;color:var(--acc);padding:0;letter-spacing:0;text-transform:none">Edit</button></span></div>${R4.map(([l,m,gs])=>{const ps=predict(cur.v,m);return `<div style="display:grid;grid-template-columns:34px 62px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12.5px"><b>${l}</b><b class="num" style="font-size:13.5px">${fmtT(ps)}</b><span style="height:7px;border-radius:4px;background:var(--s2);overflow:hidden"><i style="display:block;height:7px;border-radius:4px;width:${Math.min(100,gs/ps*100)}%;background:${HEX.run}"></i></span><span class="num" style="color:var(--mu);font-size:11.5px;white-space:nowrap">${fmtT(gs)} · <b style="color:var(--ink)">${VD(m,gs).toFixed(1)}</b></span></div>`}).join('')}</div>
  <div class="hc" style="padding:10px 12px"><div class="row sp"><div class="row" style="gap:8px"><span class="k">Freshness</span><b style="font-size:13px">${word}</b></div><b class="num" style="font-size:20px;letter-spacing:-.02em">${tsb>0?'+':tsb<0?'−':''}${Math.abs(tsb).toFixed(0)}</b></div>${fr}</div>`;
 }
+function goalsSheet(){
+ const g=G(),L=[['5K',5000,'5K'],['10K',10000,'10K'],['Half',21097.5,'Half marathon'],['Full',42195,'Marathon']],mi=m=>m/1609.344;
+ open(`<div class="row sp"><div class="t" style="font-size:20px">Goal times</div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
+ <form id="goalf" style="display:flex;flex-direction:column;gap:10px">${L.map(([k,m,n])=>`<label style="display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center"><span><b style="font-size:14px">${n}</b><br><span class="sub num" style="font-size:12px" data-gp="${k}">${fmtT(g[k]/mi(m))}/mi · VDOT ${VD(m,g[k]).toFixed(1)}</span></span><input name="${k}" value="${fmtT(g[k])}" inputmode="numeric" autocomplete="off" placeholder="${m>30000?'h:mm:ss':'mm:ss'}" style="text-align:center;font:700 18px Inter,sans-serif" data-gk="${k}" data-gm="${m}"></label>`).join('')}
+ <div class="sub" style="font-size:12px">Type times like 16:30 or 1:18:30. The coach uses these from now on.</div>
+ <div class="acts"><button type="button" data-close>Cancel</button><button type="submit" class="go">Save</button></div></form>`);
+}
+document.addEventListener('input',e=>{const i=e.target.closest&&e.target.closest('[data-gk]');if(!i)return;const t=parseT(i.value),m=Number(i.dataset.gm),o=document.querySelector(`[data-gp="${i.dataset.gk}"]`);if(o)o.textContent=t>60?fmtT(t/(m/1609.344))+'/mi · VDOT '+VD(m,t).toFixed(1):'—'});
+document.addEventListener('submit',e=>{if(e.target.id!=='goalf')return;e.preventDefault();const t={};let bad='';
+ [...e.target.querySelectorAll('[data-gk]')].forEach(i=>{const v=parseT(i.value);if(!(v>=600&&v<=36000))bad=i.dataset.gk;t[i.dataset.gk]=v});
+ if(bad){toast('Check the '+bad+' time.');return}
+ msgs.goals={c:'goals',id:'goals',t,at:new Date().toISOString()};dirty.goals='goals';persist();close();render();toast('Goals saved.');syncMsgs().then(persist).catch(()=>{})});
 function bbQuick(){
  const b=bat(today());
  open(`<div class="row sp"><div class="t" style="font-size:20px">Body Battery now</div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
@@ -731,6 +746,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-add]')){const [d,s]=b.dataset.add.split('|');addSheet(d,s);return}
  if(b=q('[data-bat]')){batSheet();return}
  if(b=q('[data-bbq]')){bbQuick();return}
+ if(b=q('[data-goals]')){goalsSheet();return}
  if(b=q('[data-chk]')){const t=b.dataset.chk;if(t==='Trip'){blockSheet(today());return}addMsg({from:'me',kind:'checkin',text:t});
   if(t==='Slept bad')api({action:'sleep',quality:'rough',date:today()}).then(r=>{if(r.battery){msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist()}refresh()}).catch(()=>{});
   chatSend(t);return}
