@@ -175,7 +175,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='36'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='37'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -411,7 +411,7 @@ function weekV(){
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
  ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const l=all.filter(w=>w.date===T).sort((x,y)=>x.slot.localeCompare(y.slot)),tb=bat(T),pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length;if(!l.length&&!tb&&!pend)return '';
-  return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:4px;flex:none"><div class="row sp" style="gap:8px"><span class="k">Today</span><span class="row" style="gap:8px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%</span>`:''}</span></div>
+  return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:4px;flex:none"><div class="row sp" style="gap:8px"><span class="k">Today</span><span class="row" style="gap:8px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%${tb.bbNow?` · BB ${tb.bbNow}`:''}</span>`:''}</span></div>
   ${l.length?l.map(w=>`<button type="button" data-view="${esc(w.id)}" style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;text-align:left;padding:0;min-width:0"><span class="k">${w.slot}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 12.5px Inter,sans-serif;color:var(--mu)"><b style="font:700 13px Inter,sans-serif;color:${HEX[w.kind]}">${esc(keyName(w.title,w.kind))}</b>&ensp;${esc(w.title)}</span><span class="sub num" style="font-size:11.5px">${w.st==='done'?'✓':w.st==='miss'?'missed':'›'}</span></button>`).join(''):'<span class="sub" style="font-size:12.5px">Rest day</span>'}</div>`})()}
  <div class="grid" id="grid"><div class="gr"><span></span><span class="gh">AM</span><span class="gh">PM</span><span></span></div>
  ${days.map((d,i)=>{const bl=blockOn(d),has=all.some(w=>w.date===d);
@@ -436,7 +436,7 @@ function coachV(){
  const undoB=m=>(m.undo||[]).length&&!m.undone?`<button type="button" class="pill" data-undo="${esc(m.id)}">Undo</button>`:m.undone?'<span class="sub">Undone</span>':'';
  const msgH=m=>{
   if(m.from==='me')return `<div style="align-self:flex-end;max-width:84%;display:flex;flex-direction:column;align-items:flex-end"><div class="bub me">${esc(m.text)}</div><span class="ts">You · ${tm(m.at)}</span></div>`;
-  if(m.kind==='morning'||m.proposal){return `<div class="rev ask"><div class="row sp"><span class="k">${m.kind==='morning'?'Today':m.kind==='review'?'Plan review':m.kind==='nightly'?'Nightly check':'Suggestion'} · ${tm(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
+  if(m.kind==='morning'||m.proposal){return `<div class="rev ask"><div class="row sp"><span class="k">${m.kind==='midday'?'Body Battery '+(m.bbNow||''):m.kind==='morning'?'Today':m.kind==='review'?'Plan review':m.kind==='nightly'?'Nightly check':'Suggestion'} · ${tm(m.at)}</span>${m.battery!=null?`<span class="chip num">${batt(m.battery)}${m.battery}%</span>`:''}</div>
    <div style="margin:8px 0 4px;line-height:1.45">${esc(m.text)}</div>
    ${(m.changes||[]).map(c=>`<div class="ln"><span class="k" style="padding-top:2px">${esc(c.slot||'')}</span><div><s>${esc(c.from)}</s><b>${esc(c.to)}</b></div></div>`).join('')}
    ${m.note?`<div class="nt">${esc(m.note)}</div>`:''}
@@ -568,13 +568,13 @@ function fitnessV(){
 }
 function batSheet(){
  const T=today(),b=bat(T);
- if(!b){open(`<div class="t" style="font-size:20px">Today's battery</div><div class="sub">Not checked yet. It runs at 5:30 AM.</div><button type="button" class="btn" data-close>Close</button>`);return}
+ if(!b){open(`<div class="t" style="font-size:20px">Today's battery</div><div class="sub">Not checked yet. It runs at 5:30 AM.</div><form id="bbnow" class="row" style="gap:8px"><label for="bbn" class="sub" style="flex:none;font-size:13px;color:var(--ink);font-weight:700">Body Battery now</label><input id="bbn" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center"><button type="submit" class="btn go" style="width:72px;flex:none">Save</button></form><button type="button" class="btn" data-close>Close</button>`);return}
  const [h,l]=band(b.pct),pend=Object.values(msgs).find(m=>m.c==='coach'&&m.kind==='morning'&&m.state==='pending'&&String(m.at).slice(0,10)===T);
  const dS=b.sleep&&b.sleepUsual?b.sleep-b.sleepUsual:null,fh=x=>Math.floor(x)+' h '+pad(Math.round((x%1)*60))+' m';
  const why=[['Sleep',b.sleep?fh(b.sleep):b.quality?({great:'Great',ok:'OK',rough:'Rough'}[b.quality]):'Not in yet',dS!=null?(dS<0?'−':'+')+fh(Math.abs(dS))+' vs usual':'',dS!=null&&dS<-.75?'bad':''],
   ['Resting HR',b.rhr||'—',b.rhr&&b.rhrBase?(b.rhr-b.rhrBase>=0?'+':'')+(b.rhr-b.rhrBase)+' vs usual':'',b.rhr&&b.rhrBase&&b.rhr-b.rhrBase>=5?'bad':''],
   ['Last 7 days',(b.load7||0)+' h',b.loadUsual?(b.load7>=b.loadUsual?'+':'')+Math.round((b.load7/b.loadUsual-1)*100)+'% vs usual':'',b.loadUsual&&b.load7/b.loadUsual>1.1?'warn':''],
-  ['Yesterday',b.yesterday||'—','',''],...(b.sleepScore?[['Sleep score',b.sleepScore,'','']]:[]),...(b.hrv?[['HRV',b.hrv+' ms','','']]:[]),...(b.bb?[['Garmin Body Battery',b.bb,'half the score','']]:[])];
+  ['Yesterday',b.yesterday||'—','',''],...(b.sleepScore?[['Sleep score',b.sleepScore,'','']]:[]),...(b.hrv?[['HRV',b.hrv+' ms','','']]:[]),...(b.bb?[['Body Battery on waking',b.bb,'half the score','']]:[]),...(b.bbNow?[['Body Battery now',b.bbNow,'at '+tmS(b.bbNowAt),b.bbNow<35?'bad':b.bbNow<50?'warn':'']]:[])];
  const wk=[...Array(7)].map((_,i)=>add(T,i-6));
  open(`<div class="row sp"><span class="k">${b.first?'First guess · sleep not in yet':'Checked '+tmS(b.at)+(b.sleepAt?' · sleep synced '+tmS(b.sleepAt):'')}</span><button type="button" class="sub" data-close style="padding:6px">Close</button></div>
  <div class="row" style="gap:10px"><b class="num" style="font-size:48px;line-height:1;letter-spacing:-.03em">${b.pct}%</b>${batt(b.pct,34,17)}</div>
@@ -582,6 +582,7 @@ function batSheet(){
  <div class="card" style="padding:2px 14px;background:var(--s2)">${why.map(([a,v,d,c])=>`<div class="why"><span class="sub" style="font-size:13px">${a}</span><b class="num" style="text-align:right">${esc(v)}</b><span></span><span class="num" style="font-size:11.5px;text-align:right;color:${c==='bad'?'var(--bad)':c==='warn'?'var(--warn)':'var(--mu)'}">${esc(d)}</span></div>`).join('')}</div>
  ${b.first?`<div><span class="lbl">How'd you sleep?</span><div class="chips" style="grid-template-columns:repeat(3,1fr)">${[['great','Great'],['ok','OK'],['rough','Rough']].map(([k,t])=>`<button type="button" data-sq="${k}">${t}</button>`).join('')}</div></div>`:''}
  <div><span class="lbl">Last 7 mornings</span><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:64px">${wk.map(d=>{const x=bat(d),v=x?x.pct:0;return `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="num" style="font-size:10px;color:${d===T?'var(--ink)':'var(--mu)'}">${x?v:''}</span><i style="width:100%;height:${Math.max(2,v*.36)}px;border-radius:4px;background:${d===T?bcol(v):'var(--s2)'}"></i><span style="font-size:10px;color:${d===T?'var(--ink)':'var(--mu)'};font-weight:${d===T?700:400}">${DN[(D(d).getDay()+6)%7][0]}</span></div>`}).join('')}</div></div>
+ <form id="bbnow" class="row" style="gap:8px"><label for="bbn" class="sub" style="flex:none;font-size:13px;color:var(--ink);font-weight:700">Body Battery now</label><input id="bbn" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center"><button type="submit" class="btn go" style="width:72px;flex:none">Save</button></form>
  ${pend?`<button type="button" class="card row sp" data-gocoach style="padding:12px 14px;background:var(--s2)"><span>The coach has a suggestion for today</span><span class="sub">›</span></button>`:''}`);
 }
 function moveCheck(id,date,slot){
@@ -734,6 +735,11 @@ scr.addEventListener('click',async e=>{
   render();return}
 });
 async function chatSend(t){st.typing=true;render();try{const r=await api({action:'chat',text:t,today:today()});if(r.msg)msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist()}catch(err){toast(err.message==='setup'?'Add your link and key in Week › ⚙.':'Coach: '+err.message)}st.typing=false;render()}
+document.addEventListener('submit',async e=>{if(e.target.id!=='bbnow')return;e.preventDefault();const v=Math.round(Number(document.getElementById('bbn').value));if(!(v>=1&&v<=100)){toast('Enter 1–100.');return}
+ const btn=e.target.querySelector('button');btn.textContent='…';btn.disabled=true;
+ try{const r=await api({action:'sleep',bb:v,now:1,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);if(r.msg)msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist();close();render();
+  toast(r.msg?'Body Battery '+v+'. The coach has a suggestion.':'Body Battery '+v+' saved. '+(v>=50?'Plan stays.':'Nothing left today needs changing.'))}
+ catch(err){btn.textContent='Save';btn.disabled=false;toast('Could not reach Google: '+err.message)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='bbf')return;e.preventDefault();const v=Math.round(Number(document.getElementById('bb').value));if(!(v>=1&&v<=100)){toast('Enter 1–100.');return}
  const btn=e.target.querySelector('button');btn.textContent='…';try{const r=await api({action:'sleep',bb:v,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(!(r.battery&&(r.battery.sleep||r.battery.quality))){btn.textContent='✓';}else{ls.set('tr-sleepask',today());close()}render();toast('Body Battery '+v+' saved.')}catch(err){btn.textContent='Save';toast('Could not reach Google: '+err.message)}});
 document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventDefault();const i=document.getElementById('msg'),t=i.value.trim();if(!t)return;addMsg({from:'me',kind:'note',text:t});chatSend(t);});
