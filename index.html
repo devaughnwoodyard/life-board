@@ -176,7 +176,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='43'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='44'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -213,16 +213,23 @@ const ic=(k,c,s=13)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="
 const PH=[['2026-11-30','2026-12-14','Aerobic recovery','Easy only. Absorb November\'s jump and the blood donation. No intervals until Dec 12.'],
 ['2026-12-15','2027-01-03','Bike VO2 + FTP','3–4 rides a week with 30/15s, running easy with strides, heavy lifting twice.'],
 ['2027-01-04','2027-02-07','70.3 build 1','Swimming starts: 1,000 m building by 500 a week. Track threshold Tuesdays, bike quality Fridays.'],
-['2027-02-08','2027-02-28','70.3 race-specific','Race-pace long rides with brick runs. One continuous 1,900 m swim.'],
+['2027-02-08','2027-02-28','70.3 race-specific','Race-pace long rides with brick runs. Friday continuous open-water swim.'],
 ['2027-03-01','2027-03-14','70.3 taper','Volume down 40–60%, keep short race-pace pieces. Little Elm Mar 14.'],
 ['2027-03-15','2027-03-21','Recovery','Easy and short. No intensity for 4–5 days.'],
-['2027-03-22','2027-04-11','Half sharpening','Running speed: Tuesday track at 5K–3K pace, Thursday sub-threshold.'],
-['2027-04-12','2027-04-24','Half taper','Sharpen and freshen. Tal Morrison Apr 24: 5:59/mi.'],
-['2027-04-25','2027-05-10','Transition','Easy, unstructured. Fix niggles.'],
-['2027-05-11','2027-08-01','Summer base','Run to 40–50 mi a week, bike endurance, heavy lifting. Main muscle-gain block.'],
-['2027-08-02','2027-10-17','Marathon build','50–60+ mi a week, long runs to 18–20 mi, weekly threshold, half time trial in August.'],
-['2027-10-18','2027-11-21','Marathon specific','Long runs with 10–14 mi at 6:18/mi.'],
-['2027-11-22','2027-12-14','Marathon taper','Strict taper, keep marathon-pace touches.']];
+['2027-03-22','2027-04-14','Half sharpening','Run + lift only. Tuesday track at 5K–3K pace, Thursday sub-threshold. 10K tune-up early April.'],
+['2027-04-15','2027-04-24','Half taper','Sharpen and freshen. Tal Morrison Apr 24: 5:59/mi.'],
+['2027-04-25','2027-05-31','Transition','Easy running + lifting. No bike or swim. Fix niggles.'],
+['2027-06-01','2027-08-01','Summer base','Run to 40–50 mi a week, bike endurance + one FTP block, no swim. Main muscle-gain block.'],
+['2027-08-02','2027-09-28','Marathon build','50–60+ mi a week, long runs to 18–20 mi, weekly threshold, half time trial in August.'],
+['2027-09-29','2027-10-25','Travel maintenance','60–70% of mileage: one quality run and one long run a week.'],
+['2027-10-26','2027-11-21','Marathon specific','Long runs with 10–14 mi at 6:18/mi.'],
+['2027-11-22','2027-12-12','Marathon taper','Strict taper, keep marathon-pace touches.']];
+// Planned recovery weeks (Mondays), lighter by about 30%.
+const REC=['2027-01-25','2027-02-15'];
+// One line for the week: "70.3 build 1 · week 2 of 5 · recovery week next".
+const blockLine=ws=>{const at=d=>PH.find(p=>d>=p[0]&&d<=p[1]),p=at(add(ws,2));if(!p)return null;wks=[];for(let m=monday(p[0]);m<=p[1];m=add(m,7))if(at(add(m,2))===p)wks.push(m);const wk=wks.indexOf(ws)+1,tot=wks.length,nx=add(ws,7),np=at(add(nx,2));let tail='';
+ if(REC.includes(ws))tail='recovery week';else if(REC.includes(nx))tail='recovery week next';else if(np&&np!==p)tail='next: '+np[2];
+ return {t:p[2]+' · week '+wk+' of '+tot+(tail?' · '+tail:''),line:p[3]}};
 const phase=s=>{for(const p of PH)if(s>=p[0]&&s<=p[1]){const wk=Math.floor((D(s)-D(p[0]))/6048e5)+1,tot=Math.max(1,Math.round((D(p[1])-D(p[0])+864e5)/6048e5));return {name:p[2],line:p[3],wk,tot,end:p[1]}}return {name:'Training',line:'',wk:1,tot:1}};
 const nextPhase=s=>PH.find(p=>p[0]>s);
 
@@ -420,7 +427,7 @@ function weekV(){
   if(!l.length)return `<button type="button" class="cell empty${rest&&sl==='AM'?' restc':''}" data-cell="${d}|${sl}" data-add="${d}|${sl}" aria-label="Add a workout on ${fmtD(d)} ${sl}">${rest?(sl==='AM'?'Rest':''):'+'}</button>`;
   if(l.length>2)return `<div class="cell multi" data-cell="${d}|${sl}">${tile(l[0])}<button type="button" class="more" data-stack="${d}|${sl}">+${l.length-1} more · tap to move</button></div>`;
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
- return `<div class="hd" style="display:grid;grid-template-columns:36px 44px minmax(0,1fr) 44px 36px;align-items:center;gap:6px;position:relative"><span></span><button type="button" class="ico wkb" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="text-align:center;font-size:clamp(16px,4.9vw,20px);white-space:nowrap">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico wkb" data-wk="1" aria-label="Next week">›</button><button type="button" class="ico" data-bbq aria-label="Enter Body Battery now" title="Body Battery now" style="display:grid;place-items:center;justify-self:end">${batt(60,18,9)}</button><span class="num" aria-label="App version ${APPV}" style="position:absolute;top:-9px;right:0;font:600 9px Inter,sans-serif;color:var(--mu);opacity:.5;letter-spacing:.02em">v${APPV}</span></div>
+ return `<div class="hd" style="display:grid;grid-template-columns:36px 44px minmax(0,1fr) 44px 36px;align-items:center;gap:6px;position:relative"><span></span><button type="button" class="ico wkb" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="text-align:center;font-size:clamp(16px,4.9vw,20px);white-space:nowrap">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico wkb" data-wk="1" aria-label="Next week">›</button><button type="button" class="ico" data-bbq aria-label="Enter Body Battery now" title="Body Battery now" style="display:grid;place-items:center;justify-self:end">${batt(60,18,9)}</button><span class="num" aria-label="App version ${APPV}" style="position:absolute;top:-9px;right:0;font:600 9px Inter,sans-serif;color:var(--mu);opacity:.5;letter-spacing:.02em">v${APPV}</span>${(()=>{const bl=blockLine(ws);return bl?`<button type="button" data-phase="${esc(bl.line)}" style="grid-column:1/-1;padding:0;margin-top:-2px;text-align:center;font:600 11.5px/1.3 Inter,sans-serif;color:var(--mu)">${esc(bl.t)}</button>`:''})()}</div>
  <div class="row sp" style="margin-top:-4px"><div class="tot num"><em>Total</em><b>${hm(hD*60)}</b><small> / ${hm(hP*60)}</small></div><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  ${(()=>{const hd=days.filter(d=>effD(all,d)>=8),b2b=days.filter((d,i)=>i&&effD(all,d)>=8&&effD(all,days[i-1])>=8);if(!hd.length)return '';const bad=b2b.length||hd.length>2;
   return `<div class="num" style="font:600 11.5px Inter,sans-serif;color:${bad?'#FF3B30':'var(--mu)'};margin:-4px 0 -2px">8+ effort days: ${hd.map(d=>DN[(D(d).getDay()+6)%7]).join(', ')}${b2b.length?` · ${b2b.map(d=>DN[(D(add(d,-1)).getDay()+6)%7]+'–'+DN[(D(d).getDay()+6)%7]).join(', ')} back to back`:hd.length>2?' · that\'s a lot for one week':''}</div>`})()}
@@ -773,6 +780,7 @@ scr.addEventListener('click',async e=>{
  if(b=q('[data-add]')){const [d,s]=b.dataset.add.split('|');addSheet(d,s);return}
  if(b=q('[data-bat]')){batSheet();return}
  if(b=q('[data-bbq]')){bbQuick();return}
+ if(b=q('[data-phase]')){toast(b.dataset.phase);return}
  if(b=q('[data-goals]')){goalsSheet();return}
  if(b=q('[data-chk]')){const t=b.dataset.chk;if(t==='Trip'){blockSheet(today());return}addMsg({from:'me',kind:'checkin',text:t});
   if(t==='Slept bad')api({action:'sleep',quality:'rough',date:today()}).then(r=>{if(r.battery){msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist()}refresh()}).catch(()=>{});
