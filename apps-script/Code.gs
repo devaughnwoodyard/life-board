@@ -242,12 +242,12 @@ function effW_(sport, title, min, mi) {
   var k = /run|race|track|stride/.test(s) || (!s && /run/.test(t)) ? 'run' : /bike|ride|spin/.test(s) ? 'bike' : /swim/.test(s) ? 'swim' : /yoga|mobility/.test(s) ? 'yoga' : 'lift';
   mi = Number(mi) || Number((t.match(/(\d+(?:\.\d+)?)\s*mi\b/) || [])[1]) || 0;
   if (k === 'yoga') return 0;
-  if (k === 'lift') return /plyo/.test(t) || (/heavy/.test(t) && /leg|squat|lower/.test(t)) ? 3 : /leg|squat|rdl|lower/.test(t) ? 2 : 1;
+  if (k === 'lift') return /plyo|leg|squat|rdl|lower/.test(t) ? 3 : 2;
   if (/time trial|ftp test|all-out|ramp test/.test(t) || (/\b(race|70\.3|ironman|marathon|half)\b/.test(t) && /race day|\brace\b/.test(t) && !/not a race|easy/.test(t))) return 5;
   if (k === 'swim') { m = Number(((t.match(/([\d,]{3,})\s*m\b/) || [])[1] || '0').replace(/,/g, '')); return m >= 2000 || /hard|threshold|css|race pace/.test(t) ? 5 : m >= 1500 || /open.?water|ows|continuous/.test(t) ? 4 : 3; }
   var b;
   if (k === 'run') { b = mi ? (mi <= 4 ? 1 : mi <= 6 ? 2 : mi <= 10 ? 3 : mi <= 13.5 ? 4 : 5) : (mn <= 40 ? 1 : mn <= 60 ? 2 : mn <= 100 ? 3 : 4); return Math.min(5, isQ_(t) ? Math.max(4, b + 2) : /steady/.test(t) ? b + 1 : b); }
-  b = mn <= 60 ? 1 : mn <= 90 ? 2 : mn <= 150 ? 3 : mn <= 210 ? 4 : 5; return Math.min(5, isQ_(t) ? Math.max(4, b + 2) : b);
+  b = mn <= 60 ? 1 : mn <= 75 ? 2 : mn <= 120 ? 3 : mn <= 180 ? 4 : 5; return Math.min(5, isQ_(t) ? Math.max(4, b + 2) : b);
 }
 // Day effort 0-10 from a plan row (the row's miles belong to its run).
 function effDay_(r) {
@@ -662,7 +662,7 @@ var COACH_RULES = [
  'Off-sport windows (his rule, never add these sessions): NO bike Mar 15-May 31 2027. NO swim Mar 15-Dec 31 2027. Running a half PB does not need bike or swim maintenance.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
- 'Effort (his scale): each workout 0-5, each day 0-10 (plan rows carry it as eff). Easy run 4 mi = 1, 6 mi = 2; swims are at least 3; FTP test, time trials and races are 5. Never put two days of 8+ back to back, and keep it to at most 2 days of 8+ a week. When you move or change work, keep these limits and mention the day effort if it changes.',
+ 'Effort (his scale): each workout 0-5, each day 0-10 (plan rows carry it as eff). Easy run 4 mi = 1, 6 mi = 2; upper body 2, legs 3; a 90-min ride 3; swims are at least 3; FTP test, time trials and races are 5. Never put two days of 8+ back to back, and keep it to at most 2 days of 8+ a week. When you move or change work, keep these limits and mention the day effort if it changes.',
  'Talk like a person. Each change: what it was, what it is now, short reason.',
  'Session text in "days" (am/pm [1]) is the full workout he follows: warm-up, main set with reps x distance/time, target pace/power/HR, recovery type and length (jog, float, 15 s), cool-down. Example: "5 mi: 2 easy, 10×200 m at 5K-3K pace w/ 200 m float, 1 easy". Never just "Track" or "Intervals".',
  'STYLE (strict): Be brief. Lead with the decision. message: at most 2 short sentences. saw: at most 2 items, each under 8 words. why: under 8 words. Ask at most one question. Do not restate his data back to him, do not explain your rules (never say things like "nothing gets made up" or "no make-up volume"), do not mention Garmin, overreaching or load ratios unless he asks. Safety advice only when it matters, in one short clause. Changes you propose are NOT applied until he taps Make the changes: phrase them as a suggestion ("I\'d move…", "Want to…?"), never as done.'
