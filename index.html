@@ -161,6 +161,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .tr.now i{background:#FF3B30;box-shadow:0 0 0 2px #FF3B30}.tr.now b{color:#FF3B30;font-size:16px;font-weight:800}
 @media (max-height:700px){.tr b{font-size:12.5px}.tr.now b{font-size:14.5px}}
 @media (max-height:700px){.card.today{display:none!important}}
+.ico.wkb{width:44px;height:44px;background:#24262B;color:var(--ink);font:700 26px/1 Inter,sans-serif;box-shadow:inset 0 0 0 1px #3A3D44}.ico.wkb:active{background:#33363C}
 </style>
 </head>
 <body>
@@ -175,7 +176,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='42'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='43'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -419,8 +420,7 @@ function weekV(){
   if(!l.length)return `<button type="button" class="cell empty${rest&&sl==='AM'?' restc':''}" data-cell="${d}|${sl}" data-add="${d}|${sl}" aria-label="Add a workout on ${fmtD(d)} ${sl}">${rest?(sl==='AM'?'Rest':''):'+'}</button>`;
   if(l.length>2)return `<div class="cell multi" data-cell="${d}|${sl}">${tile(l[0])}<button type="button" class="more" data-stack="${d}|${sl}">+${l.length-1} more · tap to move</button></div>`;
   return `<div class="cell${l.length>1?' multi':''}" data-cell="${d}|${sl}">${l.map(tile).join('')}</div>`};
- return `<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="font-size:19px;padding:0 4px">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico" data-wk="1" aria-label="Next week">›</button></div>
- <div class="row" style="gap:6px;align-items:flex-start;flex:none"><button type="button" class="ico" data-bbq aria-label="Enter Body Battery now" title="Body Battery now" style="display:grid;place-items:center">${batt(60,18,9)}</button><span class="num" aria-label="App version ${APPV}" style="font:600 10px Inter,sans-serif;color:var(--mu);opacity:.55;letter-spacing:.02em">v${APPV}</span></div></div>
+ return `<div class="hd" style="display:grid;grid-template-columns:36px 44px minmax(0,1fr) 44px 36px;align-items:center;gap:6px;position:relative"><span></span><button type="button" class="ico wkb" data-wk="-1" aria-label="Previous week">‹</button><div class="t num" style="text-align:center;font-size:clamp(16px,4.9vw,20px);white-space:nowrap">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="ico wkb" data-wk="1" aria-label="Next week">›</button><button type="button" class="ico" data-bbq aria-label="Enter Body Battery now" title="Body Battery now" style="display:grid;place-items:center;justify-self:end">${batt(60,18,9)}</button><span class="num" aria-label="App version ${APPV}" style="position:absolute;top:-9px;right:0;font:600 9px Inter,sans-serif;color:var(--mu);opacity:.5;letter-spacing:.02em">v${APPV}</span></div>
  <div class="row sp" style="margin-top:-4px"><div class="tot num"><em>Total</em><b>${hm(hD*60)}</b><small> / ${hm(hP*60)}</small></div><div class="row" style="gap:6px;flex:none"><div class="seg"><button type="button" data-mode="week" aria-pressed="true">Week</button><button type="button" data-mode="month" aria-pressed="false">Month</button></div><button type="button" class="ico" data-set aria-label="Settings">⚙</button></div></div>
  ${(()=>{const hd=days.filter(d=>effD(all,d)>=8),b2b=days.filter((d,i)=>i&&effD(all,d)>=8&&effD(all,days[i-1])>=8);if(!hd.length)return '';const bad=b2b.length||hd.length>2;
   return `<div class="num" style="font:600 11.5px Inter,sans-serif;color:${bad?'#FF3B30':'var(--mu)'};margin:-4px 0 -2px">8+ effort days: ${hd.map(d=>DN[(D(d).getDay()+6)%7]).join(', ')}${b2b.length?` · ${b2b.map(d=>DN[(D(add(d,-1)).getDay()+6)%7]+'–'+DN[(D(d).getDay()+6)%7]).join(', ')} back to back`:hd.length>2?' · that\'s a lot for one week':''}</div>`})()}

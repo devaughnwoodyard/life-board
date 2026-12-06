@@ -1,7 +1,7 @@
 // Train service worker — build t2
 // App shell: network-first for the page (so updates land when online), cache fallback offline.
 // Fonts: stale-while-revalidate.
-const CACHE = 'lifeboard-t42';
+const CACHE = 'lifeboard-t43';
 const SHELL = ['./', './index.html', './old.html', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
