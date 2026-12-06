@@ -175,7 +175,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='39'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='40'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -451,7 +451,7 @@ function coachV(){
   return `<div style="max-width:86%"><div style="font-size:13.5px;line-height:1.45">${esc(m.text)}</div><div class="ts">Coach · ${tm(m.at)}</div></div>`};
  return `<div class="hd"><div><div class="t">Coach</div></div><div class="row" style="gap:6px"><button type="button" class="pill" id="clr">Clear</button><button type="button" class="pill" id="rev">Review now</button></div></div>
  <div class="thread" id="thr">${st.typing?'':''}${list.length?list.map(msgH).join('')+(st.typing?'<div class="sub" style="font-size:13px">Coach is typing…</div>':''):''}</div>
- <div class="chips" style="grid-template-columns:repeat(5,minmax(0,1fr))">${['Slept bad','Out late','Sore','Sick','Trip'].map(x=>`<button type="button" data-chk="${x}" style="height:34px;font-size:11.5px;box-shadow:inset 0 0 0 1px var(--line);background:#121315">${x}</button>`).join('')}</div>
+ <div class="chips" style="display:flex;gap:5px"><button type="button" data-bbq aria-label="Enter Body Battery now" style="flex:1 1 auto;padding:0 6px;white-space:nowrap;height:34px;font-size:11.5px;box-shadow:inset 0 0 0 1px #4ADE8066;background:#121315;display:flex;align-items:center;justify-content:center;gap:4px">${batt(60,13,7)}BB</button>${['Slept bad','Out late','Sore','Sick','Trip'].map(x=>`<button type="button" data-chk="${x}" style="flex:1 1 auto;padding:0 6px;white-space:nowrap;height:34px;font-size:11.5px;box-shadow:inset 0 0 0 1px var(--line);background:#121315">${x}</button>`).join('')}</div>
  <form class="row" id="msgf" style="gap:6px;background:#121315;box-shadow:inset 0 0 0 1px var(--line);border-radius:6px;padding:5px 5px 5px 4px"><label for="msg" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Message the coach</label><input id="msg" placeholder="Tell the coach anything" autocomplete="off" style="border:0;background:transparent;padding:6px 10px"><button type="submit" class="go" style="width:34px;height:34px;border-radius:4px;flex:none;font-weight:800" aria-label="Send">↑</button></form>`;
 }
 /* Strava history before the app had activity rows (weeks starting Sep 7 – Nov 23, 2026): hours by sport + load */
@@ -586,7 +586,7 @@ function bbQuick(){
  open(`<div class="row sp"><div class="t" style="font-size:20px">Body Battery now</div><button type="button" class="sub" data-close style="padding:10px">Cancel</button></div>
  ${b&&b.bbNow?`<div class="sub" style="font-size:13px">Last: <b style="color:var(--ink)">${b.bbNow}</b> at ${tmS(b.bbNowAt)}</div>`:''}
  <form id="bbnow" class="row" style="gap:8px"><label for="bbn" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Body Battery now</label><input id="bbn" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center;font:700 22px Inter,sans-serif;height:52px"><button type="submit" class="btn go" style="width:90px;flex:none;height:52px">Save</button></form>
- <div class="sub" style="font-size:12.5px">The coach checks what's left today and suggests a change if it's low.</div>`);
+ <div class="sub" style="font-size:12.5px">The coach answers in Coach. It keeps the plan unless it's really low.</div>`);
  setTimeout(()=>{const i=document.getElementById('bbn');if(i)i.focus()},50);
 }
 function batSheet(){
@@ -763,7 +763,7 @@ async function chatSend(t){st.typing=true;render();try{const r=await api({action
 document.addEventListener('submit',async e=>{if(e.target.id!=='bbnow')return;e.preventDefault();const v=Math.round(Number(document.getElementById('bbn').value));if(!(v>=1&&v<=100)){toast('Enter 1–100.');return}
  const btn=e.target.querySelector('button');btn.textContent='…';btn.disabled=true;
  try{const r=await api({action:'sleep',bb:v,now:1,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);if(r.msg)msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist();close();render();
-  toast(r.msg?'Body Battery '+v+'. The coach has a suggestion.':'Body Battery '+v+' saved. '+(v>=50?'Plan stays.':'Nothing left today needs changing.'))}
+  if(r.msg&&r.msg.proposal){st.tab='coach';persist();render();toast('The coach has a suggestion.')}else toast(r.msg&&r.msg.text?r.msg.text:'Body Battery '+v+' saved.')}
  catch(err){btn.textContent='Save';btn.disabled=false;toast('Could not reach Google: '+err.message)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='bbf')return;e.preventDefault();const v=Math.round(Number(document.getElementById('bb').value));if(!(v>=1&&v<=100)){toast('Enter 1–100.');return}
  const btn=e.target.querySelector('button');btn.textContent='…';try{const r=await api({action:'sleep',bb:v,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(!(r.battery&&(r.battery.sleep||r.battery.quality))){btn.textContent='✓';}else{ls.set('tr-sleepask',today());close()}render();toast('Body Battery '+v+' saved.')}catch(err){btn.textContent='Save';toast('Could not reach Google: '+err.message)}});
