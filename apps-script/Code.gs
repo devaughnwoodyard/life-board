@@ -649,12 +649,12 @@ function coach_(b) {
   var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
   if (!key) return { ok: false, error: 'no key' };
   var tz = Session.getScriptTimeZone(), today = b.today || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  var plan = plan_().rows, from = addDays_(today, -14), to = addDays_(today, 21);
+  var plan = plan_().rows, from = addDays_(today, -10), to = addDays_(today, 14);
   var window = plan.filter(function (r) { return r.date >= from && r.date <= to; });
   var msgs = [], sh = sheet_(DATA), v = sh.getDataRange().getValues();
   for (var r = 1; r < v.length; r++) if ((v[r][0] === 'coach' || v[r][0] === 'blocks') && v[r][4]) { try { var d = JSON.parse(v[r][4]); d.c = v[r][0]; msgs.push(d); } catch (x) {} }
   msgs.sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); });
-  msgs = msgs.slice(-30);
+  msgs = msgs.slice(-15);
   var ask = 'Today is ' + today + '. Mode: ' + (b.mode || 'review') + (b.mode === 'review' ? ' (treat today as finished: anything planned today and not done is missed).' : ' (nightly check of yesterday).') +
     '\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done):\n' + JSON.stringify(window) +
     '\nRecent messages and blocked days:\n' + JSON.stringify(msgs) +
@@ -717,14 +717,14 @@ var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-2 short 
 function chat_(b) {
   var day = b.today || todayStr_(), text = String(b.text || '').slice(0, 2000);
   if (!text) return { ok: false, error: 'empty' };
-  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -10) && r.date <= addDays_(day, 14); });
-  var msgs = docs_('coach').sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); }).slice(-20).map(function (m) { return { from: m.from, at: m.at, text: m.text, kind: m.kind, changes: m.changes, state: m.state }; });
+  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -7) && r.date <= addDays_(day, 10); });
+  var msgs = docs_('coach').sort(function (a, c) { return String(a.at || '').localeCompare(String(c.at || '')); }).slice(-10).map(function (m) { return { from: m.from, at: m.at, text: m.text, kind: m.kind, changes: m.changes, state: m.state }; });
   var bat = getDoc_('battery', day), blocks = docs_('blocks').filter(function (x) { return !x.gone && x.to >= day; });
   var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'EEE MMM d, h:mm a');
   var o = claude_(COACH_RULES + '\n' + MORNING_RULES + '\n' + DAY_RULES + '\n' + CHAT_RULES, 'Now: ' + now + ' (today ' + day + ').\nPlan rows (date, am/pm = [sport, session, minutes], mi = run miles, acts = activities done with HR): ' + JSON.stringify(win) +
     '\nToday\'s battery: ' + JSON.stringify(bat || {}) + '\nBlocked days: ' + JSON.stringify(blocks) + '\nRecent conversation: ' + JSON.stringify(msgs) +
     '\nHe just wrote: "' + text.replace(/"/g, "'") + '"' +
-    '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes / what stays (only with changes)"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 4000);
+    '\nReply with JSON only: {"reply":"your text back","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes / what stays (only with changes)"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 4000, true);
   noEarlySwim_(o.days);
   var id = 'c' + Date.now(), msg = { id: id, from: 'coach', at: new Date().toISOString(), text: o.reply || 'Got it.' };
   if ((o.days || []).length) {
@@ -875,7 +875,7 @@ var DAY_RULES = 'Body Battery during the day (he types it in any time): it norma
 // A Body Battery reading during the day: if something is still left today and the reading is low, the coach suggests a change (never applied on its own).
 function dayCheck_(day, doc) {
   var v = Number(doc.bbNow); if (!(v > 0) || v >= 50) return null;
-  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -3) && r.date <= addDays_(day, 7); });
+  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -2) && r.date <= addDays_(day, 4); });
   var row = win.filter(function (r) { return r.date === day; })[0]; if (!row) return null;
   var planned = [row.am, row.pm].filter(function (x) { return x && x[0] && !/yoga|mobility/i.test(String(x[0])); }).length;
   if (planned <= (row.acts || []).length) return null; // everything planned today is already done
@@ -886,7 +886,7 @@ function dayCheck_(day, doc) {
     '\nPlan rows (acts = done): ' + JSON.stringify(win) +
     '\nIf a session still to come today should change for this Body Battery, propose it. If the plan already fits, return empty arrays.' +
     '\nReply with JSON only: {"text":"one plain sentence of why, with the real numbers","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old","to":"new"}],' +
-    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes and what stays the same"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 3000);
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where moved work goes and what stays the same"}. Valid JSON only: minutes are quoted strings, mi is a number (0 if none).', 3000, true);
   noEarlySwim_(o.days);
   if (!(o.days || []).length) return null;
   var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : { date: d.date, am: ['', '', ''], pm: ['', '', ''], bail: '', mi: '' }; });
@@ -894,10 +894,12 @@ function dayCheck_(day, doc) {
   putDoc_('coach', id, msg);
   return { ok: true, msg: msg };
 }
-function claude_(system, ask, max) {
+// fast = routine calls (chat replies, Body Battery checks, morning suggestions) on the cheaper model.
+// Script Properties: CLAUDE_MODEL (nightly + Review now), CLAUDE_MODEL_FAST (routine).
+function claude_(system, ask, max, fast) {
   var p = PropertiesService.getScriptProperties(), key = p.getProperty('ANTHROPIC_KEY');
   if (!key) throw new Error('no key');
-  var model = p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5', msgs = [{ role: 'user', content: ask }], err = null;
+  var model = fast ? (p.getProperty('CLAUDE_MODEL_FAST') || 'claude-haiku-5-5') : (p.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5'), msgs = [{ role: 'user', content: ask }], err = null;
   for (var attempt = 0; attempt < 2; attempt++) {
     var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -930,12 +932,12 @@ function parseJson_(txt) {
 }
 var MORNING_RULES = 'Morning battery bands: 70+ as planned. 50-69 as planned, easy days truly easy, no extra reps. 35-49 lighten today: hard -> easy of equal or shorter length; steady run -> easy about -20%; plyos and heavy legs -> upper body + mobility; keep the weekend long run unless tomorrow also looks low. Under 35: rest or <=30 min easy + mobility. Moved work: never heavy legs within 24 h before a long run or 48 h before Tuesday track, no back-to-back hard days, never make up missed volume.';
 function morningCoach_(day, doc) {
-  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -7) && r.date <= addDays_(day, 7); });
+  var plan = plan_().rows, win = plan.filter(function (r) { return r.date >= addDays_(day, -5) && r.date <= addDays_(day, 5); });
   var o = claude_(COACH_RULES + '\n' + MORNING_RULES, 'Today is ' + day + '. Morning battery: ' + JSON.stringify(doc) +
     '\nPlan rows: ' + JSON.stringify(win) +
     '\nPropose changes for today (and where dropped work goes, if anywhere). Do not change anything if the plan already fits the battery.' +
     '\nReply with JSON only: {"text":"one plain sentence of why, with the real numbers","changes":[{"date":"YYYY-MM-DD","slot":"AM|PM","what":"workout","from":"old with distance/time","to":"new with distance/time"}],' +
-    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.');
+    '"days":[{"date":"YYYY-MM-DD","am":["sport","session","45"],"pm":["sport","session","30"],"mi":0}],"note":"where dropped work goes and what stays the same"}. No changes -> empty arrays.', 2000, true);
   noEarlySwim_(o.days);
   if (!(o.days || []).length) return null;
   var before = o.days.map(function (d) { var x = win.filter(function (w) { return w.date === d.date; })[0]; return x ? { date: x.date, am: x.am, pm: x.pm, bail: x.bail, mi: x.mi } : null; }).filter(Boolean);
