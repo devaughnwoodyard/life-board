@@ -24,10 +24,9 @@ One-time setup in Apps Script:
 2. Run `installMorningTrigger()` once from the editor. It runs at 5:30, 6:30 and 7:30.
 3. `ANTHROPIC_KEY` must be set in Script properties (the coach already uses it).
 
-Sleep data: the first time you open the app each day it asks for last night's sleep (until you answer, skip, or midnight).
-**Pull from Apple Health** runs a Shortcut named exactly `Train Sleep` (no automation needed):
+Sleep data comes from Garmin through intervals.icu (⚙ settings). The app doesn't ask on open. Body Battery is optional: tap today's battery, or **BB** in Coach.
+Optional Shortcut for Apple Health sleep, run by hand or by an automation:
 - Find Health Samples → Sleep Analysis, start date in the last 1 day, value is not In Bed and not Awake → sum the durations → hours.
 - Find Health Samples → Resting Heart Rate, latest 1.
 - Get Contents of URL: `<your Apps Script /exec link>?payload={"action":"sleep","token":"<your key>","hours":<hours>,"rhr":<rhr>}`
-Great / OK / Rough in the same prompt works without the Shortcut.
 Without the Shortcut, the 5:30 number is a "first guess" from load, and the battery screen asks "How'd you sleep?" (Great / OK / Rough).

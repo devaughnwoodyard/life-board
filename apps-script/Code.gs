@@ -59,7 +59,7 @@ function handle_(b) {
   var key = PropertiesService.getScriptProperties().getProperty('TOKEN');
   if (!key || b.token !== key) return out_({ ok: false, error: 'bad key' });
   var lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  lock.waitLock(25000); LOCKED_ = true;
   try {
     if (b.action === 'add') return out_(add_(b.text, b.source || 'shortcut'));
     if (b.action === 'sync') return out_(sync_(b));
@@ -68,7 +68,11 @@ function handle_(b) {
     if (b.action === 'ping') return out_({ ok: true });
     if (b.action === 'intervals') return out_(intervalsSet_(b));
     if (b.action === 'wellness') { var wd = b.date || todayStr_(), wr = wellness_(wd); return out_({ ok: wr.ok, error: wr.error, got: wr.got, battery: morning_(wd) }); }
-    if (b.action === 'plan') return out_(plan_());
+    if (b.action === 'plan') {
+      // pull: check Strava first, so a workout shows up the moment the app opens. A Strava error never blocks the plan.
+      if (b.pull) { try { syncStrava(); } catch (x) {} }
+      var pl = plan_(); if (b.pull) pl.pulled = true; return out_(pl);
+    }
     if (b.action === 'planMove') return out_(planMove_(b));
     if (b.action === 'pushSub') return out_(pushSub_(b));
     if (b.action === 'pushTest') return out_(pushTest_(b));
@@ -83,8 +87,9 @@ function handle_(b) {
     if (b.action === 'coachApply') return out_(coachApply_(b));
     if (b.action === 'chat') return out_(chat_(b));
     return out_({ ok: false, error: 'unknown action' });
-  } finally { lock.releaseLock(); }
+  } finally { LOCKED_ = false; lock.releaseLock(); }
 }
+var LOCKED_ = false;   // this run already holds the script lock
 
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -489,8 +494,12 @@ function stravaToken_() {
 function syncStrava() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('STRAVA_REFRESH')) { if (!p.getProperty('STRAVA_ERR')) p.setProperty('STRAVA_ERR', 'Not authorized yet: run connectStrava, open the link, click Authorize'); return 0; }
-  try { var n = syncStravaInner_(p); p.deleteProperty('STRAVA_ERR'); try { fitnessNew_(p); } catch (e) { p.setProperty('FIT_ERR', String(e).slice(0, 200)); } return n; }
+  // the hourly trigger and the app can overlap: one at a time, so an activity is never added twice
+  var lock = LockService.getScriptLock(), mine = !LOCKED_;
+  if (mine && !lock.tryLock(25000)) return 0;
+  try { var n = syncStravaInner_(p); SpreadsheetApp.flush(); p.deleteProperty('STRAVA_ERR'); try { fitnessNew_(p); } catch (e) { p.setProperty('FIT_ERR', String(e).slice(0, 200)); } return n; }
   catch (x) { p.setProperty('STRAVA_ERR', 'Sync failed: ' + String(x).slice(0, 300)); throw x; }
+  finally { if (mine) lock.releaseLock(); }
 }
 // Run this in the editor to see where the Strava link stands.
 function stravaStatus() { Logger.log(JSON.stringify(stravaState_(), null, 2)); }
@@ -658,8 +667,8 @@ var COACH_RULES = [
  'Athlete: 32, Dallas. PRs 5K 17:05, half 1:22, marathon 2:59. ~17-20 run mi/wk now. Bike is weakest. Garmin says overreaching (Oct ~1 h/wk -> Nov 5.7-7.6 h). Blood donation Nov 28 2026: easy only until Dec 12; threshold from Dec 12; VO2 from Dec 19. Achilles/hip/knee history. No swimming until Jan 4 2027, then 1,000 m/wk +500 m/wk to 4,000.',
  'Races: Dec 13 BMW Half easy with Steph; Mar 14 2027 IRONMAN 70.3 Little Elm (A, finish/stretch sub-6); Apr 24 Tal Morrison Half 1:18:30 (5:59/mi); travel Apr 3-5 2027 only (no other trips); Dec 12 2027 BMW Marathon 2:45 (6:18/mi); spring 2028 full IRONMAN.',
  'Template from Jan 4 2027: Mon full rest until swim volume passes ~2,500 m/wk, then Mon AM easy 30-min technique swim (Feb 8-28 Mon PM upper B). Tue AM speed day, usually at the track, PM upper A+core (his change Dec 5 2026, applies now too). Wed AM medium bike 60-75 min kept easy Z1-2 (Friday is the hard bike), PM yoga; last 3 weeks before Little Elm (~Feb 22-Mar 14) Wed AM swim, then the easy bike on the gym bike right after (40-45 min Z1-2 by HR/RPE); if no gym bike, skip the ride. Thu AM swim, PM steady run then plyos+heavy legs. Fri AM swim before 9, PM bike quality (Feb 8-28: Fri is a continuous open-water practice swim only). Sat AM long run, PM upper B (Jan). Sun long bike (+brick last 8 wks before Little Elm). Never bike two days in a row (his rule). Swims always AM, never right after a bike, never Tuesday (track). Swim days: January Thu+Fri only; add Mon once past ~2,500 m/wk; add Wed for the last 3 weeks (taper keeps 4 swims, each shorter ~1,000 m). On swim days the run or ride moves to the afternoon; runs may move to evenings. Recovery weeks (Jan 25, Feb 15) are ~30% lighter.',
- 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening, RUN + LIFT ONLY (10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 31 transition, run + lift; Jun 1-Aug 1 summer base (bike returns, no swim); Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
- 'Off-sport windows (his rule, never add these sessions): NO bike Mar 15-May 31 2027. NO swim Mar 15-Dec 31 2027. Running a half PB does not need bike or swim maintenance.',
+ 'Phases: Dec 1-14 aerobic recovery; Dec 15-Jan 3 bike VO2+FTP; Jan 4-Feb 7 70.3 build 1; Feb 8-28 70.3 specific; Mar 1-14 taper; Mar 15-21 recovery; Mar 22-Apr 11 half sharpening, run + lift + 1 ride a week (10K tune-up Apr 10); Apr 12-24 taper; Apr 25-May 31 transition, run + lift + 1 ride a week; Jun 1-Aug 1 summer base (3 rides a week, long ride 90 min-3 h, no swim); Aug 2-Sep 28 marathon build; Sep 29-Oct 25 travel maintenance; Oct 26-Nov 21 marathon specific; then taper.',
+ 'Off-sport windows (his rule, never add these sessions): NO swim Mar 15-Dec 31 2027. Bike Mar 15-May 31 2027 is 1 ride a week at most, about 1 h medium (2x12-15 min at 85-90% FTP), on Sunday (his change Dec 19 2026); easy or none in race, recovery and taper weeks, and first to go if legs are heavy. Running a half PB does not need bike or swim maintenance.',
  'Muscle goal: +7-10 lb over 18 months; gain blocks Dec-Jan and May-Aug, hold during race builds. Protein 120-160 g/day.',
  'Rules: max 2 hard sessions/week; no hard days back to back (Sat long run + Sun long bike is fine). Never make up missed volume. Move a missed key session to the next day only if no back-to-back hard days and not within 48 h of the next key session; else drop it. Cut short = count what was done. Recovery flags (bad sleep, heavy legs, sick, stress): 2 flags -> hard session becomes easy; 3+ -> rest. Pain: Achilles ok if <=5/10 and settled next morning; hip/knee <=3/10 no limp else no running 48-72 h; sharp/bony/night pain -> stop and see a clinician. Illness below the neck or fever: no training. No run >10% longer than longest run in last 30 days. Weekly hours +10-15% max. Respect his own edits unless they break a rule. Race weeks and tapers locked.',
  'Effort (his scale): each workout 0-5, each day 0-10 (plan rows carry it as eff). Easy run 4 mi = 1, 6 mi = 2; upper body 2, legs 3; a 90-min ride 3; swims are at least 3; FTP test, time trials and races are 5. Never put two days of 8+ back to back, and keep it to at most 2 days of 8+ a week. When you move or change work, keep these limits and mention the day effort if it changes.',
@@ -725,24 +734,24 @@ function fitnessNew_(p) {
   p.setProperty('FIT_DONE', JSON.stringify(done.slice(-200)));
   return count;
 }
-// His off-sport windows, whatever the model proposes: no swim before Jan 1 2027 or Mar 15-Dec 31 2027; no bike Mar 15-May 31 2027.
+// His off-sport windows, whatever the model proposes: no swim before Jan 1 2027 or Mar 15-Dec 31 2027.
 function noEarlySwim_(days) {
   (days || []).forEach(function (d) {
-    var t = String(d.date), noSwim = t < '2027-01-01' || (t >= '2027-03-15' && t <= '2027-12-31'), noBike = t >= '2027-03-15' && t <= '2027-05-31';
-    if (!noSwim && !noBike) return;
+    var t = String(d.date), noSwim = t < '2027-01-01' || (t >= '2027-03-15' && t <= '2027-12-31');
+    if (!noSwim) return;
     ['am', 'pm'].forEach(function (k) {
       var c = d[k]; if (!c || !c[0]) return;
       var sp = String(c[0]).split(' + '), ti = String(c[1] || '').split(' | '), mn = String(c[2] || '').split('+');
       if (sp.length !== ti.length) { sp = [String(c[0])]; ti = [String(c[1] || '')]; mn = [String(c[2] || '')]; }
       var keep = [];
-      sp.forEach(function (x, i) { var bad = (noSwim && /swim/i.test(x)) || (noBike && /bike|ride|spin/i.test(x)); if (!bad) keep.push(i); });
+      sp.forEach(function (x, i) { if (!/swim/i.test(x)) keep.push(i); });
       d[k] = keep.length ? [keep.map(function (i) { return sp[i]; }).join(' + '), keep.map(function (i) { return ti[i]; }).join(' | '), keep.map(function (i) { return mn[i]; }).join('+')] : ['', '', ''];
     });
   });
 }
 
 // ---------- Live chat: every message gets a reply; plan changes come back as a suggestion card ----------
-var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-2 short plain sentences (max 35 words), like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027. Today\'s battery may hold bbNow/bbLog: Body Battery readings he took during the day; use the latest one for anything still left today.';
+var CHAT_RULES = 'You are texting with him in the Coach tab. Reply in 1-2 short plain sentences (max 35 words), like a coach texting back. No markdown, no lists. Answer what he asked. If something in his plan should change because of what he said (sleep, soreness, travel, schedule, how a session felt), propose it as changes plus full new rows in "days"; it is only applied if he taps Make the changes. Do not propose changes when none are needed. Never add swimming before Jan 1 2027. A suggestion with state "skipped" is one he wrote past without tapping: let it go, but if he now agrees to it, propose it again so he gets the buttons. Today\'s battery may hold bbNow/bbLog: Body Battery readings he took during the day; use the latest one for anything still left today.';
 function chat_(b) {
   var day = b.today || todayStr_(), text = String(b.text || '').slice(0, 2000);
   if (!text) return { ok: false, error: 'empty' };

@@ -293,19 +293,27 @@ async function api(body){
  if(!j)throw new Error('Unexpected reply from Google');
  return fin(j);
 }
-let busy=false;
+let busy=0,runN=0;
 let loadErr='';
+const gotPlan=r=>{if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||'';if(r.ytd){cfg.ytd=r.ytd}}};
+// Background redraws wait while he's dragging a workout.
+const paint=()=>{if(!drag&&!press)render()};
 async function refresh(force){
- if(busy)return;if(!cfg.url||!cfg.token){loadErr='setup';render();return}busy=true;
+ // a request iOS froze in the background never finishes: after 40 s, start over
+ if(busy&&Date.now()-busy<40e3)return;if(!cfg.url||!cfg.token){loadErr='setup';render();return}busy=Date.now();const me=++runN;
  try{
   await pushPlan();
-  const r=await api({action:'plan'});
-  if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||'';if(r.ytd){cfg.ytd=r.ytd}}
-  loadErr=rows.length?'':'Your plan sheet came back empty.';
+  // pull:1 = the script checks Strava, then returns the plan, in one call. An older script ignores it, so ask Strava first.
+  if(!cfg.pull1){try{await api({action:'strava'})}catch(e){}}
+  const r=await api({action:'plan',pull:1});
+  if(me!==runN)return;
+  cfg.pull1=r.pulled?1:0;gotPlan(r);
+  loadErr=rows.length?'':'Your plan sheet came back empty.';paint();
   try{await syncMsgs()}catch(e){}
-  ls.set('tr-at',Date.now());persist();saveCfg();render();if(force)toast('Synced.');
- }catch(e){loadErr=e.message;render();if(force)toast(e.message==='setup'?'Add your Apps Script link and key in settings.':'Sync: '+e.message)}
- busy=false;
+  if(me!==runN)return;
+  ls.set('tr-at',Date.now());persist();saveCfg();paint();if(force)toast('Synced.');
+ }catch(e){if(me!==runN)return;loadErr=e.message;paint();if(force)toast(e.message==='setup'?'Add your Apps Script link and key in settings.':'Sync: '+e.message)}
+ finally{if(me===runN)busy=0}
 }
 async function syncMsgs(){
  const sent=Object.keys(dirty),up=sent.map(id=>msgs[id]?{c:dirty[id],id,u:Date.now(),d:msgs[id]}:{c:dirty[id],id,u:Date.now(),del:1});
@@ -345,15 +353,24 @@ const bcol=p=>p>70?'#4ADE80':p>50?'#A3E635':'#F5B544';
 const batt=(p,w=22,h=11)=>`<span class="bat" aria-hidden="true"><span style="width:${w}px;height:${h}px"><i style="width:${p}%;background:${bcol(p)}"></i></span><i style="height:${h/2.4}px"></i></span>`;
 const bat=d=>msgs['bat-'+d];
 const band=p=>p>=70?['Good to go','Train as planned.']:p>=50?['Fine. Keep easy days easy','Do the plan, no extras.']:p>=35?['Low. Keep today easy','Hard work becomes easy today. The coach will suggest changes.']:['Very low. Rest or go short','Rest, or 30 minutes easy and some mobility.'];
+// A suggestion is live until he taps it, writes to the coach, gets a newer one, or its days pass. After that it's hidden.
+const propDays=m=>((m.proposal&&m.proposal.days)||[]).map(d=>String(d.date));
+function livePend(){
+ const P=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').sort((a,b)=>String(a.at).localeCompare(String(b.at))),m=P[P.length-1];if(!m)return [];
+ const ds=propDays(m),said=Object.values(msgs).some(x=>x.c==='coach'&&x.from==='me'&&String(x.at)>String(m.at));
+ return said||(ds.length&&ds.every(d=>d<today()))?[]:[m];
+}
+const skipPend=()=>Object.values(msgs).forEach(m=>{if(m.c==='coach'&&m.state==='pending'){m.state='skipped';m.decided=new Date().toISOString();dirty[m.id]='coach'}});
 const tmS=s=>{const d=new Date(s);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const tm=s=>{const d=new Date(s);return (d.toDateString()===new Date().toDateString()?'':DN[(d.getDay()+6)%7]+' ')+tmS(s)};
 const clearCoach=()=>{Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist();render();syncMsgs().then(persist).catch(()=>{})};
 function render(){
  document.body.classList.remove('dragging');
+ const mi=document.getElementById('msg'),keep=mi&&{v:mi.value,f:document.activeElement===mi,a:mi.selectionStart,b:mi.selectionEnd};
  scr.innerHTML=st.tab==='week'?(st.mode==='month'?monthV():weekV()):st.tab==='coach'?coachV():st.tab==='fitness'?fitnessV():seasonV();
- const pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length;
+ const pend=livePend().length;
  document.getElementById('nav').innerHTML=[['week','Week'],['coach','Coach'],['fitness','Fitness'],['season','Season']].map(([k,l])=>`<button type="button" data-tab="${k}" ${st.tab===k?'aria-current="page"':''}${k==='coach'&&pend?` aria-label="Coach, ${pend} suggestion${pend>1?'s':''} waiting"`:''} style="position:relative">${l}${k==='coach'&&pend?`<i class="num" style="position:absolute;top:7px;left:calc(50% + 18px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#FF3B30;color:#fff;font:800 10px/16px Inter,sans-serif;font-style:normal">${pend}</i>`:''}</button>`).join('');
- if(st.tab==='coach'){const t=document.getElementById('thr');if(t)t.scrollTop=t.scrollHeight}
+ if(st.tab==='coach'){const t=document.getElementById('thr');if(t)t.scrollTop=t.scrollHeight;const n=document.getElementById('msg');if(n&&keep){n.value=keep.v;if(keep.f){n.focus();n.setSelectionRange(keep.a,keep.b)}}}
  if(st.tab==='fitness'){const g=document.getElementById('fsvg');if(g&&g.clientWidth){const h=Math.max(170,Math.min(460,Math.round(320*g.clientHeight/g.clientWidth)));if(Math.abs(h-FH)>6){FH=h;render()}}}
 }
 function blockOn(date){return Object.values(msgs).find(m=>m.c==='blocks'&&!m.gone&&date>=m.from&&date<=m.to)}
@@ -433,7 +450,7 @@ function weekV(){
   return `<div class="num" style="font:600 11.5px Inter,sans-serif;color:${bad?'#FF3B30':'var(--mu)'};margin:-4px 0 -2px">8+ effort days: ${hd.map(d=>DN[(D(d).getDay()+6)%7]).join(', ')}${b2b.length?` · ${b2b.map(d=>DN[(D(add(d,-1)).getDay()+6)%7]+'–'+DN[(D(d).getDay()+6)%7]).join(', ')} back to back`:hd.length>2?' · that\'s a lot for one week':''}</div>`})()}
  <div class="vol">${V.map(([k,n,a,t,p])=>`<div><em style="color:${HEX[k]}">${n}</em><span class="num"><b>${a}</b><small> / ${t}</small></span><i><i style="width:${Math.min(1,p)*100}%;background:${HEX[k]}"></i></i></div>`).join('')}</div>
  ${!rows.length||loadErr?`<button type="button" class="card" data-retry style="padding:10px 12px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1px #F5B54466"><b style="color:var(--warn)">${loadErr==='setup'?'Connect your plan':'Plan not loaded'}</b><br><span class="sub">${loadErr==='setup'?'Tap ⚙ and paste your Apps Script link and key.':esc(loadErr||'Loading…')+' Tap to retry.'}</span></button>`:''}
- ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const tb=bat(T),pend=Object.values(msgs).filter(m=>m.c==='coach'&&m.state==='pending').length,ds=[0,1,2].map(n=>add(T,n)).filter(d=>d<=days[6]);
+ ${(()=>{if(!(T>=ws&&T<=days[6]))return '';const tb=bat(T),pend=livePend().length,ds=[0,1,2].map(n=>add(T,n)).filter(d=>d<=days[6]);
   const line=d=>{const l=all.filter(w=>w.date===d&&!w.extra).sort((x,y)=>x.slot.localeCompare(y.slot)),e=effD(all,d),lab=d===T?'Today':DN[(D(d).getDay()+6)%7];
    return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0"><span class="k"${d===T?' style="color:var(--ink)"':''}>${lab}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l.length?l.map(w=>`<button type="button" data-view="${esc(w.id)}" style="padding:0;font:700 13px Inter,sans-serif;color:${HEX[w.kind]}">${esc(keyName(w.title,w.kind))}${w.st==='done'?' ✓':''}</button>`).join('<span class="sub"> + </span>'):'<span class="sub" style="font-size:12.5px">Rest</span>'}</span>${e?`<i class="num" style="min-width:18px;padding:0 4px;border-radius:4px;font:800 10px/15px Inter,sans-serif;font-style:normal;text-align:center;color:#0C0D0F;background:${effC(e)}">${e}</i>`:'<span></span>'}</div>`};
   return `<div class="card today" style="padding:7px 10px;display:flex;flex-direction:column;gap:5px;flex:none">${pend||(tb&&tb.pct!=null)?`<div class="row" style="gap:8px;justify-content:flex-end;margin-bottom:-2px">${pend?`<button type="button" data-tocoach style="font:700 11.5px Inter,sans-serif;color:#FF3B30;padding:0;margin-right:auto">Coach suggestion ›</button>`:''}${tb&&tb.pct!=null?`<span class="num" data-bat role="button" style="font:700 12px Inter,sans-serif;display:flex;align-items:center;gap:4px">${batt(tb.pct,15,8)}${tb.pct}%${tb.bbNow?` · BB ${tb.bbNow}`:''}</span>`:''}</div>`:''}${ds.map(line).join('')}</div>`})()}
@@ -455,7 +472,7 @@ function monthV(){
  return h+`</div>`;
 }
 function coachV(){
- const T=today(),list=Object.values(msgs).filter(m=>m.c==='coach').sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+ const T=today(),lp=livePend(),list=Object.values(msgs).filter(m=>m.c==='coach'&&m.state!=='skipped'&&(m.state!=='pending'||lp.includes(m))).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
  const last=[...list].reverse().find(m=>m.from==='coach'&&m.focus),ph=phase(T),f=last&&last.focus&&last.focus.name?last.focus:{name:ph.name};
  const undoB=m=>(m.undo||[]).length&&!m.undone?`<button type="button" class="pill" data-undo="${esc(m.id)}">Undo</button>`:m.undone?'<span class="sub">Undone</span>':'';
  const msgH=m=>{
@@ -616,7 +633,7 @@ function bbQuick(){
 function batSheet(){
  const T=today(),b=bat(T);
  if(!b){open(`<div class="t" style="font-size:20px">Today's battery</div><div class="sub">Not checked yet. It runs at 5:30 AM.</div><form id="bbnow" class="row" style="gap:8px"><label for="bbn" class="sub" style="flex:none;font-size:13px;color:var(--ink);font-weight:700">Body Battery now</label><input id="bbn" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center"><button type="submit" class="btn go" style="width:72px;flex:none">Save</button></form><button type="button" class="btn" data-close>Close</button>`);return}
- const [h,l]=band(b.pct),pend=Object.values(msgs).find(m=>m.c==='coach'&&m.kind==='morning'&&m.state==='pending'&&String(m.at).slice(0,10)===T);
+ const [h,l]=band(b.pct),pend=livePend().find(m=>m.kind==='morning');
  const dS=b.sleep&&b.sleepUsual?b.sleep-b.sleepUsual:null,fh=x=>Math.floor(x)+' h '+pad(Math.round((x%1)*60))+' m';
  const why=[['Sleep',b.sleep?fh(b.sleep):b.quality?({great:'Great',ok:'OK',rough:'Rough'}[b.quality]):'Not in yet',dS!=null?(dS<0?'−':'+')+fh(Math.abs(dS))+' vs usual':'',dS!=null&&dS<-.75?'bad':''],
   ['Resting HR',b.rhr||'—',b.rhr&&b.rhrBase?(b.rhr-b.rhrBase>=0?'+':'')+(b.rhr-b.rhrBase)+' vs usual':'',b.rhr&&b.rhrBase&&b.rhr-b.rhrBase>=5?'bad':''],
@@ -731,7 +748,7 @@ function settings(){
 const ERRX=/could not|enter 1|paste your|needs |add your|isn't in yet|^intervals\.icu: |^coach: |^sync: |^strava: (?!\d)/i;
 let ft;function flash(){let el=document.querySelector('.okc');if(!el){el=document.createElement('div');el.className='okc';el.setAttribute('role','status');el.setAttribute('aria-label','Saved');el.textContent='✓';document.body.appendChild(el)}el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(ft);ft=setTimeout(()=>el.classList.remove('on'),1400)}
 let tt;function toast(t){if(/…$/.test(t))return;if(!ERRX.test(t)){flash();return}clearTimeout(tt);let el=document.querySelector('.toast');if(!el){el=document.createElement('div');el.className='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;tt=setTimeout(()=>el.remove(),3800)}
-let msgT;function addMsg(m,c='coach'){const id=(c==='blocks'?'b':'m')+Date.now()+Math.random().toString(36).slice(2,5);msgs[id]=Object.assign({id,c,at:new Date().toISOString()},m);dirty[id]=c;persist();render();clearTimeout(msgT);msgT=setTimeout(()=>syncMsgs().then(persist).catch(()=>{}),150)}
+let msgT;function addMsg(m,c='coach'){if(c==='coach'&&m.from==='me')skipPend();const id=(c==='blocks'?'b':'m')+Date.now()+Math.random().toString(36).slice(2,5);msgs[id]=Object.assign({id,c,at:new Date().toISOString()},m);dirty[id]=c;persist();render();clearTimeout(msgT);msgT=setTimeout(()=>syncMsgs().then(persist).catch(()=>{}),150)}
 
 /* ---------- events ---------- */
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){st.tab=b.dataset.tab;persist();render()}});
@@ -800,20 +817,14 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='bbnow')return;e.p
  try{const r=await api({action:'sleep',bb:v,now:1,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);if(r.msg)msgs[r.msg.id]=Object.assign({c:'coach'},r.msg);persist();close();render();
   if(r.msg&&r.msg.proposal){st.tab='coach';persist();render();toast('The coach has a suggestion.')}else toast(r.msg&&r.msg.text?r.msg.text:'Body Battery '+v+' saved.')}
  catch(err){btn.textContent='Save';btn.disabled=false;toast('Could not reach Google: '+err.message)}});
-document.addEventListener('submit',async e=>{if(e.target.id!=='bbf')return;e.preventDefault();const v=Math.round(Number(document.getElementById('bb').value));if(!(v>=1&&v<=100)){toast('Enter 1–100.');return}
- const btn=e.target.querySelector('button');btn.textContent='…';try{const r=await api({action:'sleep',bb:v,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(!(r.battery&&(r.battery.sleep||r.battery.quality))){btn.textContent='✓';}else{ls.set('tr-sleepask',today());close()}render();toast('Body Battery '+v+' saved.')}catch(err){btn.textContent='Save';toast('Could not reach Google: '+err.message)}});
-document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventDefault();const i=document.getElementById('msg'),t=i.value.trim();if(!t)return;addMsg({from:'me',kind:'note',text:t});chatSend(t);});
+document.addEventListener('submit',e=>{if(e.target.id!=='msgf')return;e.preventDefault();const i=document.getElementById('msg'),t=i.value.trim();if(!t)return;i.value='';addMsg({from:'me',kind:'note',text:t});chatSend(t);});
 ovl.addEventListener('click',async e=>{
  const q=s=>e.target.closest(s);let b;
  if(q('[data-close]')){close();return}
- if(b=q('[data-garmin]')){b.textContent='Pulling…';try{const r=await api({action:'wellness',date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();render();const g=r.got||{};
-  if(g.sleep||g.sleepScore){ls.set('tr-sleepask',today());close();toast('Garmin: '+(g.sleep?fh(g.sleep):'')+(g.sleepScore?' · score '+g.sleepScore:'')+(g.hrv?' · HRV '+g.hrv:'')+(g.bb?' · BB '+g.bb:''))}
-  else{b.textContent='Pull from Garmin';toast(r.error?'intervals.icu: '+r.error:'Last night isn\'t in yet. Open Garmin Connect to sync, then pull again.')}}catch(err){b.textContent='Pull from Garmin';toast('Could not reach Google: '+err.message)}return}
- if(q('[data-sleepskip]')){ls.set('tr-sleepask',today());close();return}
  if(q('[data-clear]')){close();clearCoach();toast('Coach history cleared.');return}
  if(b=q('[data-edit]')){editSheet(b.dataset.edit);return}
  if(b=q('[data-gocoach]')){close();st.tab='coach';persist();render();return}
- if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();if(b.closest('[data-sleepask]')){ls.set('tr-sleepask',today());close();toast('Got it.')}else batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
+ if(b=q('[data-sq]')){b.textContent='Saving…';try{const r=await api({action:'sleep',quality:b.dataset.sq,date:today()});if(r.battery)msgs['bat-'+r.battery.date]=Object.assign({c:'battery'},r.battery);persist();batSheet();refresh()}catch(err){toast('Could not reach Google: '+err.message)}return}
  if(b=q('[data-st]')){const [f,v]=b.dataset.st.split(':');draft.title=document.getElementById('ttl').value;const om=Number(draft.mi)||0,on=Number(draft.min)||0;draft[f]=Math.max(f==='mi'?0:5,Math.round((Number(draft[f]||0)+Number(v))*10)/10);if(f==='mi'&&!isQ(draft.title))draft.min=Math.max(5,Math.round(draft.mi*(om&&on?on/om:10)));redraw();return}
  if(b=q('[data-dd]')){draft.title=document.getElementById('ttl').value;draft.date=b.dataset.dd;redraw();return}
  if(b=q('[data-sl]')){draft.title=document.getElementById('ttl').value;draft.slot=b.dataset.sl;redraw();return}
@@ -837,27 +848,16 @@ ovl.addEventListener('click',async e=>{
 
 /* ---------- start ---------- */
 const fh=x=>Math.floor(x)+' h '+pad(Math.round((x%1)*60))+' m';
-/* daily sleep prompt: first open of the day, until sleep is in, answered or skipped; expires at midnight */
-const SLEEP_SC='shortcuts://run-shortcut?name='+encodeURIComponent('Train Sleep');
-function sleepAsk(){
- const T=today(),b=bat(T),cur=ovl.querySelector('[data-sleepask]');
- const have=b&&(b.sleep||b.quality);
- if(cur&&(cur.dataset.sleepask!==T||have)){close();if(have&&b.sleep)toast('Sleep in: '+Math.floor(b.sleep)+' h '+pad(Math.round(b.sleep%1*60))+' m.')}
- if(have||!cfg.url||!cfg.token||ls.get('tr-sleepask','')===T||ovl.innerHTML)return;
- open(`<div data-sleepask="${T}" style="display:flex;flex-direction:column;gap:12px"><div class="t" style="font-size:20px">This morning</div>
- ${cfg.iv?`<button type="button" class="btn go" data-garmin>Pull from Garmin</button>`:`<a class="btn go" href="${SLEEP_SC}" style="display:grid;place-items:center;text-decoration:none">Pull from Apple Health</a>`}
- <div class="chips" style="grid-template-columns:repeat(3,1fr)">${[['great','Great'],['ok','OK'],['rough','Rough']].map(([k,t])=>`<button type="button" data-sq="${k}">${t}</button>`).join('')}</div>
- <form id="bbf" class="row" style="gap:8px"><label for="bb" class="sub" style="flex:none;font-size:13px;color:var(--ink);font-weight:700">Garmin Body Battery</label><input id="bb" type="number" inputmode="numeric" min="1" max="100" placeholder="0–100" style="flex:1;text-align:center"><button type="submit" class="btn go" style="width:72px;flex:none">Save</button></form>
- <button type="button" class="btn" data-sleepskip>Skip today</button></div>`);
-}
-
 render();
 if(!cfg.url||!cfg.token)setTimeout(()=>{if(!rows.length)settings()},300);
 if(!ls.get('tr-coach-clear-1',0)){ls.set('tr-coach-clear-1',1);Object.keys(msgs).forEach(id=>{if(msgs[id]&&msgs[id].c==='coach'){delete msgs[id];dirty[id]='coach'}});persist()}
 addEventListener('resize',()=>{if(st.tab==='fitness')render()});
-refresh().then(sleepAsk);
-setInterval(()=>{if(document.visibilityState==='visible')refresh()},5*60e3);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;sleepAsk();const p=ovl.querySelector('[data-sleepask]')||Date.now()-ls.get('tr-at',0)>60e3?refresh():null;if(p)p.then(sleepAsk)});
+refresh();
+setInterval(()=>{if(document.visibilityState==='visible')refresh()},60e3);
+// Coming back to the app: drop anything left hanging from before and pull again right away.
+let hidAt=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){hidAt=Date.now();return}if(Date.now()-hidAt>3e3)busy=0;refresh()});
+addEventListener('online',()=>refresh());
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 window.__tr={sessions,setRows:r=>{rows=r;render()},render,st};
 }
