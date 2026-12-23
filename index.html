@@ -212,7 +212,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='50'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='51'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -625,12 +625,12 @@ function seasonV(){
  ${Y?`<div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run'],['bike','Bike'],['swim','Swim'],['lift','Lift'],['yoga','Yoga']].map(([k,l])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(Y[k]||0)}</b><small> h</small></div>`).join('')}</div></div>`:''}`;
 }
 const SPF=[['run',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','Easy + speed',1],['2027-01-04','2027-02-07','Threshold',2],['2027-02-08','2027-03-07','Bricks',2],['2027-03-08','2027-03-14','Taper',1],['2027-03-15','2027-03-28','Easy',0],['2027-03-29','2027-04-11','Sharpen',3],['2027-04-12','2027-04-24','Taper',1],['2027-04-25','2027-05-10','Easy',0],['2027-05-11','2027-08-01','Base',2]]],
- ['bike',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','VO2 + FTP',3],['2027-01-04','2027-02-07','VO2 + long',3],['2027-02-08','2027-03-07','Race pace',3],['2027-03-08','2027-03-14','Taper',1],['2027-06-01','2027-08-01','Endurance',2]]],
- ['swim',[['2027-01-04','2027-02-07','Build',2],['2027-02-08','2027-03-07','Volume',3],['2027-03-08','2027-03-14','Taper',1]]],
+ ['bike',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','VO2 + FTP',3],['2027-01-04','2027-02-07','VO2 + long',3],['2027-02-08','2027-03-07','Race pace',3],['2027-03-08','2027-03-14','Taper',1],['2027-04-25','2027-06-30','Endurance',2],['2027-07-01','2027-09-12','IM build',3],['2027-09-13','2027-09-18','Taper',1]]],
+ ['swim',[['2027-01-04','2027-02-07','Build',2],['2027-02-08','2027-03-07','Volume',3],['2027-03-08','2027-03-14','Taper',1],['2027-04-25','2027-06-30','Rebuild',1],['2027-07-01','2027-09-12','Open water',3],['2027-09-13','2027-09-18','Taper',1]]],
  ['lift',[['2026-11-30','2027-01-31','Heavy · gain',3],['2027-02-01','2027-04-24','Hold',1],['2027-04-25','2027-05-10','Easy',0],['2027-05-11','2027-08-01','Heavy · gain',3]]]];
-const PROJ=[['2027-04-25','2027-05-31',{run:120,lift:60,yoga:20},{run:240,lift:150,yoga:20},0],
- ['2027-06-01','2027-08-01',{run:270,bike:90,lift:150,yoga:20},{run:390,bike:150,lift:170,yoga:20},1],
- ['2027-08-02','2027-09-28',{run:400,bike:90,lift:100,yoga:20},{run:480,bike:90,lift:100,yoga:20},1],
+const PROJ=[['2027-04-25','2027-05-31',{run:120,bike:90,swim:60,lift:60,yoga:20},{run:200,bike:180,swim:120,lift:120,yoga:20},0],
+ ['2027-06-01','2027-08-01',{run:240,bike:240,swim:150,lift:120,yoga:20},{run:300,bike:420,swim:210,lift:120,yoga:20},1],
+ ['2027-08-02','2027-09-28',{run:300,bike:420,swim:210,lift:90,yoga:20},{run:240,bike:300,swim:150,lift:60,yoga:20},0],
  ['2027-09-29','2027-10-25',{run:270,lift:60},{run:270,lift:60},0],
  ['2027-10-26','2027-11-21',{run:360,bike:60,lift:80,yoga:20},{run:500,bike:60,lift:80,yoga:20},0],
  ['2027-11-22','2027-12-12',{run:420,bike:45,lift:45,yoga:20},{run:260,bike:30,lift:30,yoga:20},0],
@@ -639,12 +639,12 @@ const RACE=[['BMW Half with Steph','2026-12-13'],['Little Elm 70.3','2027-03-14'
 // VO2 max estimated from heart rate against pace on runs (Strava has no VO2 max): max HR 192, resting about 52.
 function vo2Pts(){const out=[];const wk={};rows.forEach(r=>(r.acts||[]).forEach(a=>{if(ACT(String(a.sport||''))!=='run')return;const mi=Number(a.mi),mn=Number(a.min),hr=Number(a.hr);if(!(mi>=2&&mn>0&&hr>=100))return;const pc=mn/mi;if(pc>11)return;const v=mi*1609.34/mn,cost=-4.6+0.182258*v+0.000104*v*v,f=(hr-52)/(192-52);if(f<.45||f>.97)return;const est=3.5+(cost-3.5)/f,w=monday(r.date);if(!wk[w]||mi>wk[w].mi)wk[w]={w,mi,v:est,d:r.date}}));
  return Object.values(wk).sort((a,b)=>a.w.localeCompare(b.w)).slice(-12)}
-const VO2SEED=[['2026-09-28',51.4],['2026-11-02',44.8],['2026-11-30',41.7],['2026-12-14',45.0]];
+const VO2SEED=[];
 // Garmin readings he types in (c:'vo2') anchor the estimate: the HR-vs-pace trend is shifted to match the latest one.
 const vo2G=()=>Object.values(msgs).filter(m=>m.c==='vo2'&&m.v).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 function vo2List(){const P=vo2Pts(),have=new Set(P.map(p=>p.w));let L=VO2SEED.filter(([w])=>!have.has(w)).map(([w,v])=>({w,v,seed:1})).concat(P).sort((a,b)=>a.w.localeCompare(b.w)).slice(-12);
  const Gs=vo2G(),g=Gs[Gs.length-1];if(!g||!L.length)return L;const gw=monday(g.date),near=L.reduce((a,p)=>Math.abs(D(p.w)-D(gw))<Math.abs(D(a.w)-D(gw))?p:a,L[0]),off=g.v-near.v;
- L=L.map(p=>({...p,v:p.v+off}));Gs.forEach(x=>{const w=monday(x.date),i=L.findIndex(p=>p.w===w);if(i>=0)L[i]={w,v:x.v,garmin:1};else L.push({w,v:x.v,garmin:1})});return L.sort((a,b)=>a.w.localeCompare(b.w)).slice(-12)}
+ Gs.forEach(x=>{const w=monday(x.date),i=L.findIndex(p=>p.w===w);if(i>=0)L[i]={w,v:x.v,garmin:1};else L.push({w,v:x.v,garmin:1})});return L.sort((a,b)=>a.w.localeCompare(b.w)).slice(-12)}
 const vo2Now=()=>{const L=vo2List();return L.length?L[L.length-1].v:null};
 function vo2Sheet(){const L=vo2List(),Gs=vo2G(),g=Gs[Gs.length-1];
  let chart='<div class="sub">Not enough runs with heart rate yet.</div>';
