@@ -204,7 +204,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='48'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='49'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -241,11 +241,11 @@ const ic=(k,c,s=13)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="
 const PH=[['2026-11-30','2026-12-14','Aerobic recovery','Easy only. Absorb November\'s jump and the blood donation. No intervals until Dec 12.'],
 ['2026-12-15','2027-01-03','Bike VO2 + FTP','3–4 rides a week with 30/15s, running easy with strides, heavy lifting twice.'],
 ['2027-01-04','2027-02-07','70.3 build 1','Swimming starts: 1,000 m building by 500 a week. Track threshold Tuesdays, bike quality Fridays.'],
-['2027-02-08','2027-02-28','70.3 race-specific','Race-pace long rides with brick runs. Friday continuous open-water swim.'],
-['2027-03-01','2027-03-14','70.3 taper','Volume down 40–60%, keep short race-pace pieces. Little Elm Mar 14.'],
-['2027-03-15','2027-03-21','Recovery','Easy and short. No intensity for 4–5 days.'],
-['2027-03-22','2027-04-14','Half sharpening','Run + lift only. Tuesday track at 5K–3K pace, Thursday sub-threshold. 10K tune-up early April.'],
-['2027-04-15','2027-04-24','Half taper','Sharpen and freshen. Tal Morrison Apr 24: 5:59/mi.'],
+['2027-02-08','2027-03-07','70.3 race-specific','Race-pace long rides with brick runs, run up to 40 mi. 3:15 dress rehearsal Feb 28.'],
+['2027-03-08','2027-03-14','70.3 taper','One-week taper. Nothing big on the bike or in the water. Little Elm Mar 14.'],
+['2027-03-15','2027-03-28','Recovery','Ten days easy or off, then easy running back to 30 mi. No bike.'],
+['2027-03-29','2027-04-11','Half sharpening','Run + lift only. 4-6-1 on the track Mar 30, 10K time trial Apr 11.'],
+['2027-04-12','2027-04-24','Half taper','Easy miles, 2×1 mi at race pace Apr 20. Tal Morrison Apr 24: 6:00/mi.'],
 ['2027-04-25','2027-05-31','Transition','Easy running + lifting. No bike or swim. Fix niggles.'],
 ['2027-06-01','2027-08-01','Summer base','Run to 40–50 mi a week, bike endurance + one FTP block, no swim. Main muscle-gain block.'],
 ['2027-08-02','2027-09-28','Marathon build','50–60+ mi a week, long runs to 18–20 mi, weekly threshold, half time trial in August.'],
@@ -253,7 +253,7 @@ const PH=[['2026-11-30','2026-12-14','Aerobic recovery','Easy only. Absorb Novem
 ['2027-10-26','2027-11-21','Marathon specific','Long runs with 10–14 mi at 6:18/mi.'],
 ['2027-11-22','2027-12-12','Marathon taper','Strict taper, keep marathon-pace touches.']];
 // Planned recovery weeks (Mondays), lighter by about 30%.
-const REC=['2027-01-25','2027-02-15'];
+const REC=['2027-01-18','2027-02-15'];
 // One line for the week: "70.3 build 1 · week 2 of 5 · recovery week next".
 const blockLine=ws=>{const at=d=>PH.find(p=>d>=p[0]&&d<=p[1]),p=at(add(ws,2));if(!p)return null;wks=[];for(let m=monday(p[0]);m<=p[1];m=add(m,7))if(at(add(m,2))===p)wks.push(m);const wk=wks.indexOf(ws)+1,tot=wks.length,nx=add(ws,7),np=at(add(nx,2));let tail='';
  if(REC.includes(ws))tail='recovery week';else if(REC.includes(nx))tail='recovery week next';else if(np&&np!==p)tail='next: '+np[2];
@@ -601,9 +601,9 @@ function seasonV(){
   <button type="button" class="hc" data-vo2 style="text-align:left;padding:8px 11px"><div class="k">VO2 max${hasG?' · Garmin':' · estimate'}</div><div class="num"><b style="font-size:22px;letter-spacing:-.02em">${lv!=null?lv.toFixed(1):'—'}</b><span class="sub">${hasG?' trend from HR vs pace':' tap to add Garmin'}</span></div><svg viewBox="0 0 100 14" preserveAspectRatio="none" style="width:100%;height:12px;display:block;margin-top:2px" aria-hidden="true">${vo.length>1?(()=>{const lo=Math.min(...vo.map(p=>p.v)),hi=Math.max(...vo.map(p=>p.v));return `<polyline points="${vo.map((p,i)=>(i/(vo.length-1)*100).toFixed(1)+','+(12-10*(p.v-lo)/((hi-lo)||1)).toFixed(1)).join(' ')}" fill="none" stroke="${HEX.swim}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`})():''}</svg></button></div>`})()}
  ${Y?`<div class="hc" style="padding:9px 12px"><div class="ytd">${[['run','Run'],['bike','Bike'],['swim','Swim'],['lift','Lift'],['yoga','Yoga']].map(([k,l])=>`<div style="white-space:nowrap"><em style="color:${HEX[k]}">${l.toUpperCase()}</em><b class="num">${Math.round(Y[k]||0)}</b><small> h</small></div>`).join('')}</div></div>`:''}`;
 }
-const SPF=[['run',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','Easy + speed',1],['2027-01-04','2027-02-07','Threshold',2],['2027-02-08','2027-02-28','Bricks',2],['2027-03-01','2027-03-14','Taper',1],['2027-03-15','2027-03-21','Rest',0],['2027-03-22','2027-04-14','Speed',3],['2027-04-15','2027-04-24','Taper',1],['2027-04-25','2027-05-10','Easy',0],['2027-05-11','2027-08-01','Base',2]]],
- ['bike',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','VO2 + FTP',3],['2027-01-04','2027-02-07','VO2 + long',3],['2027-02-08','2027-02-28','Race pace',3],['2027-03-01','2027-03-14','Taper',1],['2027-06-01','2027-08-01','Endurance',2]]],
- ['swim',[['2027-01-04','2027-02-07','Build',2],['2027-02-08','2027-02-28','Volume',3],['2027-03-01','2027-03-14','Taper',1]]],
+const SPF=[['run',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','Easy + speed',1],['2027-01-04','2027-02-07','Threshold',2],['2027-02-08','2027-03-07','Bricks',2],['2027-03-08','2027-03-14','Taper',1],['2027-03-15','2027-03-28','Easy',0],['2027-03-29','2027-04-11','Sharpen',3],['2027-04-12','2027-04-24','Taper',1],['2027-04-25','2027-05-10','Easy',0],['2027-05-11','2027-08-01','Base',2]]],
+ ['bike',[['2026-11-30','2026-12-14','Easy',1],['2026-12-15','2027-01-03','VO2 + FTP',3],['2027-01-04','2027-02-07','VO2 + long',3],['2027-02-08','2027-03-07','Race pace',3],['2027-03-08','2027-03-14','Taper',1],['2027-06-01','2027-08-01','Endurance',2]]],
+ ['swim',[['2027-01-04','2027-02-07','Build',2],['2027-02-08','2027-03-07','Volume',3],['2027-03-08','2027-03-14','Taper',1]]],
  ['lift',[['2026-11-30','2027-01-31','Heavy · gain',3],['2027-02-01','2027-04-24','Hold',1],['2027-04-25','2027-05-10','Easy',0],['2027-05-11','2027-08-01','Heavy · gain',3]]]];
 const PROJ=[['2027-04-25','2027-05-31',{run:120,lift:60,yoga:20},{run:240,lift:150,yoga:20},0],
  ['2027-06-01','2027-08-01',{run:270,bike:90,lift:150,yoga:20},{run:390,bike:150,lift:170,yoga:20},1],
