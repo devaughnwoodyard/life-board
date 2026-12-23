@@ -186,6 +186,10 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .rpe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.rpe button{height:50px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);font:800 18px Inter,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}.rpe button small{font:600 9.5px Inter,sans-serif;color:var(--mu)}
 .undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:61;background:#0B3D2E;color:#fff;border-radius:999px;padding:10px 16px;font:700 13px Inter,sans-serif;box-shadow:0 8px 20px rgba(11,61,46,.3)}
 .tile.rt b.lg{font-size:11.5px;line-height:1.08}
+.tile.rt.key{box-shadow:inset 0 0 0 2.5px #E5372B!important}
+#grid .gr.key:not(.now){box-shadow:inset 0 0 0 2px #E5372B!important}#grid .gr.now.key{box-shadow:inset 0 0 0 2px #E5372B,inset 0 0 0 4px #127A57!important}
+.sd.key{box-shadow:0 0 0 2px #FF6B5E}.md.key{box-shadow:inset 0 0 0 2px #E5372B}
+.kyb{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:#E5372B;color:#fff;font:800 9.5px/15px Inter,sans-serif;letter-spacing:.06em}
 </style>
 </head>
 <body>
@@ -200,7 +204,7 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='47'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='48'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -452,7 +456,8 @@ const wParts=w=>{const t=String(w.title||'').trim(),i=t.indexOf(':');let head=''
  if(w.kind==='lift'||w.kind==='yoga'||it.length<2||!(warm||(head&&it.length>=3)))return {head,list:it.length>1?it:[],plain:it.length>1?'':body};
  const lab=it.map((x,j)=>{const lo=x.toLowerCase();if(/warm/.test(lo)||(j===0&&/easy|z1|z2/.test(lo)))return 'Warm-up';if(/cool/.test(lo)||(j===it.length-1&&j>0&&/easy|z1|z2/.test(lo)))return 'Cool-down';return 'Main set'});
  return {head,rows:it.map((x,j)=>[lab[j]==='Main set'&&lab[j-1]==='Main set'?'':lab[j],x])}};
-const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b${keyName(w.title,w.kind).length>13?' class="lg"':''}>${ic(w.kind,w.st==='miss'?'currentColor':FG(w.kind),13)}<span>${esc(keyName(w.title,w.kind))}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#ffffff99':'#fff'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span></span></button>`};
+const isKey=w=>!w.extra&&/time trial|baseline|sharpener|4-6-1|dress rehearsal|\d+\s*[×x]\s*400\s*m|full race fueling|IRONMAN 70\.3|Tal Morrison Half/i.test(String(w.title||''));
+const tile=w=>{const p=w.st==='done'&&!w.extra?Math.min(100,Math.round(ratio(w)*100)):w.extra?100:0;return `<button type="button" class="tile rt ${w.st}${w.extra?' extra':''}${isKey(w)?' key':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="--c:${HEX[w.kind]}"><b${keyName(w.title,w.kind).length>13?' class="lg"':''}>${ic(w.kind,w.st==='miss'?'currentColor':FG(w.kind),13)}<span>${esc(keyName(w.title,w.kind))}</span>${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:''}</b><span class="pgb"><i style="width:${p}%;background:${w.st==='done'&&!w.extra&&!hitT(w)?'#ffffff99':'#fff'}"></i></span><span class="v num"><span>${w.st==='miss'?'missed':sv(w)}</span></span></button>`};
 const tileOld=w=>`<button type="button" class="tile ${w.st}${w.extra?' extra':''}" data-id="${esc(w.id)}" data-k="${w.kind}" aria-label="${esc(w.title)}" style="background:linear-gradient(90deg,${HEX[w.kind]} 0 ${Math.max(30,Math.min(100,Math.round((w.st==='done'&&w.act?Math.round(w.act.min)||w.min:w.min)/80*100)))}%,${HEX[w.kind]}A6 0);color:${FG(w.kind)}"><b>${ic(w.kind,FG(w.kind),12)}<span>${esc(shortName(w.title))}</span></b><span class="v num"><span>${tileVal(w)}</span>${w.st==='done'&&!w.extra?`<span class="pb"><span><i style="width:${Math.min(100,Math.round(ratio(w)*100))}%;background:${hitT(w)?'#22E06A':'#A7F3C0'}"></i></span><em class="num">${planV(w)}</em></span>`:''}${w.st==='done'?`<span class="ck ${hitT(w)?'full':'part'}" aria-label="${hitT(w)?'Done, target hit':'Done, short of target'}">✓</span>`:`<span>${w.st==='miss'?'missed':''}</span>`}</span></button>`;
 /* 12 weeks of history for the header chart and its sheet. Before the app had activity rows we use Strava totals. */
 const BASE_MI={'2026-09-28':[2,0,0,0],'2026-10-05':[4,0,0,0],'2026-10-12':[2,0,0,0],'2026-10-19':[1.9,0,0,1.6],'2026-10-26':[6,0,0,0],'2026-11-02':[9.2,0,.2,0],'2026-11-09':[15.7,0,0,0],'2026-11-16':[18.1,10,0,0],'2026-11-23':[17.1,0,0,0],'2026-11-30':[12.1,26.7,0,0],'2026-12-07':[23.4,23.2,0,.5]};
@@ -488,9 +493,9 @@ function weekV(){
  const curV=cm==='time'?hD/60:mD,goalV=cm==='time'?hP/60:mP;
  const tot=(l,a,b,u)=>`<div class="tt"><em>${l}</em><span class="num"><b>${a}</b><small>${b?' / '+b:''}${u||''}</small></span></div>`;
  const strip=days.map((d,i)=>{const l=all.filter(w=>w.date===d&&!w.extra),e=effD(all,d),kinds=[...new Set(l.map(w=>w.kind))];
-  return `<div class="sd${d===T?' now':''}" data-sday="${d}"><span>${DN[i][0]}</span><b class="num">${D(d).getDate()}</b><i class="dots">${kinds.map(k=>`<i style="background:${HEX[k]}"></i>`).join('')||'<i style="background:transparent"></i>'}</i>${e?`<i class="ef num" style="background:${e>=8?'#F97316':'#ffffff22'};color:${e>=8?'#fff':'inherit'}">⚡${e}</i>`:'<i class="ef">&nbsp;</i>'}</div>`}).join('');
+  return `<div class="sd${d===T?' now':''}${l.some(isKey)?' key':''}" data-sday="${d}"><span>${DN[i][0]}</span><b class="num">${D(d).getDate()}</b><i class="dots">${kinds.map(k=>`<i style="background:${HEX[k]}"></i>`).join('')||'<i style="background:transparent"></i>'}</i>${e?`<i class="ef num" style="background:${e>=8?'#F97316':'#ffffff22'};color:${e>=8?'#fff':'inherit'}">⚡${e}</i>`:'<i class="ef">&nbsp;</i>'}</div>`}).join('');
  const rowH=(d,lab)=>{const bl2=blockOn(d),has=all8.some(w=>w.date===d),bb=dayBat[d],dl=all8.filter(w=>w.date===d&&(!w.extra||w.act)),e=effD(all8,d),mins=dl.reduce((a,w)=>a+(w.st==='done'&&w.act?Math.round(w.act.min):w.min),0);
-  return `<div class="gr${d===T?' now':''}${d===nm?' nx':''}"><button type="button" class="dl" data-day="${d}" aria-label="${lab} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':lab}</span><b class="num">${D(d).getDate()}</b></button>
+  return `<div class="gr${d===T?' now':''}${d===nm?' nx':''}${dl.some(isKey)?' key':''}"><button type="button" class="dl" data-day="${d}" aria-label="${lab} ${D(d).getDate()}: hold to block the day"><span>${d===T?'Today':lab}</span><b class="num">${D(d).getDate()}</b></button>
   ${bl2?`<div class="blk">${esc(bl2.type)}${bl2.kit&&bl2.kit.length?' · '+esc(bl2.kit.join(', ')):''}</div>`:cell(d,'AM',!has)+cell(d,'PM',!has)}<div class="rbat num${bb&&bb.fc?' fc':''}"${d===T&&bb?' data-bat role="button" aria-label="Today\'s battery"':''}>${mins?`<b>${hm(mins)}</b>`:''}${e?`<i class="num ef2" aria-label="Effort ${e} of 10" style="background:${effC(e)};color:${e>=8?'#fff':'#0B3D2E'}">⚡${e}</i>`:''}${bb?`<span class="row" style="gap:2px">${batt(bb.p,12,7)}${bb.p}</span>`:''}</div></div>`};
  return `<div class="wkhd"><div class="r1"><button type="button" class="nb" data-wk="-1" aria-label="Previous week">‹</button><div class="ttl num">${fmtD(ws)} – ${fmtD(days[6])}</div><button type="button" class="nb" data-wk="1" aria-label="Next week">›</button><div class="row" style="gap:4px;justify-content:flex-end"><button type="button" class="hb" data-mode="month" aria-label="Month view">▦</button><button type="button" class="hb" data-set aria-label="Settings">⚙</button>${tb&&tb.pct!=null?`<button type="button" class="hb bt num" data-bat aria-label="Today's battery ${tb.pct}%">${batt(tb.pct,17,9)}${tb.pct}</button>`:`<button type="button" class="hb bt" data-bbq aria-label="Enter Body Battery now">${batt(60,17,9)}</button>`}</div><span class="ver num">v${APPV}</span></div>
  ${bl?`<button type="button" class="fc" data-phase="${esc(bl.line)}"><b>Focus</b> ${esc(bl.t)}</button>`:''}
@@ -528,7 +533,7 @@ function monthV(){
  <div class="mgrid"><div class="mrow">${'MTWTFSS'.split('').map(x=>`<span class="gh" style="text-align:center">${x}</span>`).join('')}<span class="gh" style="text-align:center">h</span></div>`;
  for(let w=0;w<6;w++){let tot=0,cells='';for(let i=0;i<7;i++){const d=add(start,w*7+i),l=all.filter(x=>x.date===d&&!x.extra),mm=l.reduce((a,x)=>a+x.min,0);tot+=mm;
   const run=l.filter(x=>x.kind==='run').reduce((a,x)=>a+(x.mi||0),0),lab=run?run+' mi':l.find(x=>x.kind==='bike')?hm(l.filter(x=>x.kind==='bike').reduce((a,x)=>a+x.min,0)):'';
-  cells+=`<button type="button" class="md${D(d).getMonth()!==m?' out':''}${d===T?' today':''}" data-goto="${d}"><b>${D(d).getDate()}</b><span style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px">${l.map(x=>`<i style="height:${Math.max(3,x.min/150*30)}px;background:${HEX[x.kind]};opacity:${x.st==='done'?.45:1}"></i>`).join('')}</span><small>${lab}</small></button>`}
+  cells+=`<button type="button" class="md${D(d).getMonth()!==m?' out':''}${d===T?' today':''}${l.some(isKey)?' key':''}" data-goto="${d}"><b>${D(d).getDate()}</b><span style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px">${l.map(x=>`<i style="height:${Math.max(3,x.min/150*30)}px;background:${HEX[x.kind]};opacity:${x.st==='done'?.45:1}"></i>`).join('')}</span><small>${lab}</small></button>`}
   h+=`<div class="mrow">${cells}<span class="num" style="align-self:center;font-size:11px;text-align:center">${tot?(tot/60).toFixed(1):''}</span></div>`}
  return h+`</div>`;
 }
@@ -764,16 +769,16 @@ let draft=null;
 function viewSheet(id){
  const w=sessions().find(x=>x.id===id);if(!w)return;const P=wParts(w),a=w.act,done=w.st==='done';
  const row=(l,x)=>`<div style="display:grid;grid-template-columns:${l===null?'1fr':'76px minmax(0,1fr)'};gap:8px;padding:7px 0;border-top:1px solid var(--line)">${l===null?'':`<span class="k" style="padding-top:${l==='Main set'?5:2}px">${esc(l)}</span>`}<span style="font:${l==='Main set'?'700 17px/1.35':'500 14px/1.4'} Inter,sans-serif;overflow-wrap:anywhere">${esc(x)}</span></div>`;
- const ef=effW(w),efH=`<span class="num" style="font:800 11px/18px Inter,sans-serif;padding:0 6px;border-radius:4px;color:#0B3D2E;background:${effC(ef*2)}">Effort ${ef}/5</span>`;
+ const kyH=isKey(w)?'<span class="kyb">KEY WORKOUT</span>':'';const ef=effW(w),efH=`<span class="num" style="font:800 11px/18px Inter,sans-serif;padding:0 6px;border-radius:4px;color:#0B3D2E;background:${effC(ef*2)}">Effort ${ef}/5</span>`;
  if(w.kind==='lift'||w.kind==='yoga'){
-  open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
+  open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${kyH}${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
    <div style="display:flex;align-items:center;gap:10px;margin-top:6px">${ic(w.kind,HEX[w.kind],22)}<b style="font:800 28px/1.1 Inter,sans-serif">${esc(keyName(w.title,w.kind))}</b></div>
    <div class="row" style="gap:8px;margin-top:8px"><b class="num" style="font-size:17px">${dur(a&&done?Math.round(a.min):w.min)}${a&&done?` <span class="sub" style="font-size:13px">of ${dur(w.min)}</span>`:''}</b>${efH}</div></div>
    <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
   <details style="font-size:13px"><summary class="sub" style="cursor:pointer;padding:4px 0">Details</summary><div style="padding:6px 0;line-height:1.45;color:var(--mu);overflow-wrap:anywhere">${esc(w.title)}</div></details>
   ${w.extra?'':`<div class="acts"><button type="button" data-close>Close</button><button type="button" class="go" data-edit="${esc(w.id)}">Edit</button></div>`}`);return}
  const tgt=[w.kind==='run'&&w.mi?w.mi+' mi':'',dur(w.min),w.kind==='bike'?bikeT(w):'',w.kind==='swim'&&swimM(w)?swimM(w).toLocaleString()+' m':''].filter(Boolean).join(' · ');
- open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot} · ${esc(SPORT[w.kind]||w.kind)}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
+ open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${kyH}${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot} · ${esc(SPORT[w.kind]||w.kind)}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
   <div style="display:flex;align-items:center;gap:8px;margin-top:4px">${ic(w.kind,HEX[w.kind],18)}<b style="font:800 22px/1.15 Inter,sans-serif">${esc(keyName(w.title,w.kind))}</b></div></div>
   <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
  <div class="card" style="padding:6px 12px 2px">${P.head?`<div style="font:700 14px/1.4 Inter,sans-serif;padding:6px 0">${esc(P.head)}</div>`:''}
