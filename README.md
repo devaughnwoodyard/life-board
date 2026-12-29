@@ -30,3 +30,12 @@ Optional Shortcut for Apple Health sleep, run by hand or by an automation:
 - Find Health Samples → Resting Heart Rate, latest 1.
 - Get Contents of URL: `<your Apps Script /exec link>?payload={"action":"sleep","token":"<your key>","hours":<hours>,"rhr":<rhr>}`
 Without the Shortcut, the 5:30 number is a "first guess" from load, and the battery screen asks "How'd you sleep?" (Great / OK / Rough).
+
+
+## Super App
+Schedule, to-dos and notes in one place, in [`super-app/`](super-app/). Separate from Train: its own page, service worker, Apps Script and Google Sheet.
+
+- **Open:** https://devaughnwoodyard.github.io/life-board/super-app/
+- **Connect it to Google (once):** https://devaughnwoodyard.github.io/life-board/super-app/setup.html
+- No build step. Raise the `CACHE` number in `super-app/sw.js` when its files change.
+- No keys or personal data belong in this folder. Each device keeps its own copy of the key.

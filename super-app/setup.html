@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Set up Super App</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{color-scheme:light dark}
+body{margin:0 auto;max-width:680px;padding:36px 20px 80px;font:17px/1.55 "Schibsted Grotesk",Helvetica,Arial,sans-serif;background:light-dark(#fff,#121212);color:light-dark(#111,#f1f0ec)}
+h1{font-size:36px;letter-spacing:-.03em;line-height:1.1;margin:0 0 12px}h2{font-size:20px;margin:34px 0 8px;padding-top:14px;border-top:2px solid}
+ol{padding-left:22px;margin:0}li{margin:8px 0}a{color:inherit}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;border-radius:6px;background:light-dark(#111,#f1f0ec);color:light-dark(#fff,#121212);cursor:pointer;margin:4px 0}
+.s{color:light-dark(#66645f,#a5a39c);font-size:15px}
+</style></head><body>
+<h1>Connect Super App to Google</h1>
+<p>Do this once, on your Mac. It makes a small script in your own Google account that holds your to-dos and notes in a private Google Sheet and reads your calendar and Gmail. It’s the same kind of script Train uses, but separate, so Train isn’t touched.</p>
+<h2>1. Make the script</h2>
+<ol><li>Open <a href="https://script.google.com/create" target="_blank" rel="noopener">a new Apps Script project</a>. Name it Super App.</li>
+<li>Delete what’s in <b>Code.gs</b> and paste this in its place.<br><button data-f="apps-script/Code.gs">Copy the script</button></li>
+<li>Open <b>Project Settings</b> (the gear) and tick <b>Show “appsscript.json” manifest file in editor</b>.</li>
+<li>Go back to the editor, open <b>appsscript.json</b>, and replace everything in it with this.<br><button data-f="apps-script/appsscript.json">Copy the settings</button></li>
+<li>Save both files.</li></ol>
+<h2>2. Get your key</h2>
+<ol><li>Open <b>Code.gs</b>, choose <b>setup</b> at the top, and press <b>Run</b>.</li>
+<li>Approve access. Google warns that the app isn’t verified, because you’re its only author. Choose <b>Advanced</b>, then <b>Go to Super App</b>.</li>
+<li>Copy the key from the <b>Execution log</b>.</li></ol>
+<p class="s">It asks for Calendar, Google Sheets and read-only Gmail. It can’t send, change or delete email.</p>
+<h2>3. Publish it</h2>
+<ol><li>Choose <b>Deploy</b>, <b>New deployment</b>, then the type <b>Web app</b>.</li>
+<li>Set <b>Execute as</b> to <b>Me</b> and <b>Who has access</b> to <b>Anyone</b>, then <b>Deploy</b>.</li>
+<li>Copy the <b>Web app</b> address. It ends in <b>/exec</b>.</li></ol>
+<p class="s">“Anyone” lets the app reach the script. The script refuses every request that doesn’t carry your key, so keep the key private.</p>
+<h2>4. Connect your devices</h2>
+<ol><li>In <a href="./">Super App</a>, open <b>Settings</b>, paste the address and the key, and choose <b>Connect</b>.</li>
+<li>For your iPhone, choose <b>Copy code for another device</b> in Settings on the Mac.</li>
+<li>On the iPhone, open the app in Safari, choose <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+<li>Open it from the Home Screen, go to <b>Settings</b>, and paste the code in the first box.</li></ol>
+<script>
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-f]'); if (!b) return; const was = b.dataset.t ||= b.textContent;
+  try { const r = await fetch(b.dataset.f, {cache: 'no-cache'}); if (!r.ok) throw 0; await navigator.clipboard.writeText(await r.text()); b.textContent = 'Copied'; setTimeout(() => b.textContent = was, 2500); }
+  catch { location.href = 'https://github.com/devaughnwoodyard/life-board/blob/main/super-app/' + b.dataset.f; }
+});
+</script></body></html>
