@@ -249,7 +249,7 @@ function capture(text) {
   const {items} = parse(text, {folders: folders(), people: (S.settings.people || '').split(',')}), show = items.find(i => i.type === 'show');
   if (show) { if (show.view === 'today') S.day = today(); go(show.view); loadEvents(); }
   else S.drafts.push(...(items.length ? items.map(toDraft) : [{type: 'todo', title: text, due: '', time: '', repeat: 'none'}]));
-  $('capText').value = ''; drawDrafts();
+  $('capText').value = ''; $('toast').hidden = true; drawDrafts();
 }
 function drawDrafts() {
   $('drafts').innerHTML = S.drafts.map((d, i) => {
