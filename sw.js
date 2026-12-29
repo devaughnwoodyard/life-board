@@ -1,7 +1,7 @@
 // Train service worker — build t2
 // App shell: network-first for the page (so updates land when online), cache fallback offline.
 // Fonts: stale-while-revalidate.
-const CACHE = 'lifeboard-t54';
+const CACHE = 'lifeboard-t55';
 const SHELL = ['./', './index.html', './old.html', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
@@ -41,6 +41,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === location.origin && url.pathname.startsWith(new URL('./super-app/', self.registration.scope).pathname)) return;   // Super App is its own app with its own worker
   if (url.searchParams.has('b')) return;   // update probe: always straight to the network, never cached
 
   if (req.mode === 'navigate') {
