@@ -16,11 +16,11 @@
 :root{--bg:#E7EAEE;--s1:#F7F8FA;--s2:#DDE2E8;--line:#C4CBD4;--ink:#1E2A36;--mu:#5F6C7A;--faint:#A3ADB8;--warn:#B7790F;--bad:#C2412D;--hd:#1E2A36;--hm:#5F6C7A;--mint:#1E2A36;
 --run:#2E7FE0;--bike:#F08A1D;--swim:#12A594;--lift:#6B7A8C;--yoga:#8E6BD9;--r:8px;--acc:#1E2A36}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;-webkit-touch-callout:none}
 body{font:14px/1.4 IBM Plex Sans,system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);max-width:560px;margin:0 auto;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
 input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;user-select:text;-webkit-user-select:text}
-.scr{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 10px 6px;overflow:hidden;position:relative}
+.scr{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 10px 6px;overflow:hidden;position:relative;touch-action:pan-y}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .k{font:600 10.5px/1.25 IBM Plex Sans,sans-serif;letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
 .t{font:800 24px/1.1 IBM Plex Sans,sans-serif;letter-spacing:-.02em;white-space:nowrap}
@@ -268,7 +268,7 @@ input,textarea{border-radius:6px}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='53'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='54'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -326,6 +326,8 @@ const phase=s=>{for(const p of PH)if(s>=p[0]&&s<=p[1]){const wk=Math.floor((D(s)
 const nextPhase=s=>PH.find(p=>p[0]>s);
 
 /* ---------- plan → sessions ---------- */
+const isBrick=w=>w.kind==='bike'&&/\bbrick\b/i.test(w.title);
+const runMi=w=>w.kind==='run'?Number(w.mi)||0:Number(w.bmi)||0;
 function sessions(){
  const out=[],T=today();
  rows.forEach(p=>{
@@ -338,10 +340,12 @@ function sessions(){
     day.push({id:p.date+'-'+slot+'-'+i,date:p.date,slot,kind:k,sport:String(sport||SPORT[k]),title:String(title).trim(),min:Number(mins)||30,mi:0,bail:String(p.bail||'').trim()})});
   });
   const runs=day.filter(w=>w.kind==='run');if(runs.length&&Number(p.mi)){const l=runs.reduce((a,b)=>a.min>=b.min?a:b);l.mi=Number(p.mi)}
+  const bk=!runs.length&&day.find(isBrick);if(bk)bk.bmi=Number(p.mi)||Number((bk.title.match(/brick:?\s*(\d+(?:\.\d+)?)\s*mi/i)||[])[1])||0;
   const take=(w,a)=>{a.used=1;w.act=a};
   day.forEach(w=>{const a=acts.find(x=>!x.used&&x.kind===w.kind&&x.slot===w.slot);if(a)take(w,a)});
   day.forEach(w=>{if(w.act)return;const a=acts.find(x=>!x.used&&x.kind===w.kind);if(a)take(w,a)});
   acts.filter(a=>!a.used&&a.kind).forEach(a=>{const w=day.find(x=>x.act&&x.kind===a.kind&&x.slot===a.slot)||day.find(x=>x.act&&x.kind===a.kind);if(!w)return;a.used=1;const b=w.act,m=(+b.min||0)+(+a.min||0),wt=b.w&&a.w?Math.round((b.w*b.min+a.w*a.min)/m):(b.w||a.w||0);w.act={...b,min:m,mi:(+b.mi||0)+(+a.mi||0),w:wt,name:b.name}});
+  if(bk&&bk.act)acts.filter(a=>!a.used&&a.kind==='run').forEach(a=>{a.used=1;bk.act={...bk.act,min:(+bk.act.min||0)+(+a.min||0),rmi:(bk.act.rmi||0)+(+a.mi||0)}});
   day.forEach(w=>{w.st=w.act?'done':p.date<T?'miss':'todo';out.push(w)});
   acts.filter(a=>!a.used&&a.kind).forEach(a=>out.push({id:p.date+'-x'+a.i,date:p.date,slot:a.slot||'AM',kind:a.kind,sport:a.sport,title:a.name||SPORT[a.kind],min:Math.round(a.min)||0,mi:0,act:a,st:'done',extra:1}));
  });
@@ -390,7 +394,7 @@ let busy=0,runN=0;
 let loadErr='';
 const gotPlan=r=>{if(r.rows){rows=r.rows;Object.values(planQ).forEach(d=>{const x=rows.find(y=>y.date===d.date);if(x){x.am=d.am;x.pm=d.pm;x.mi=d.mi}else rows.push(Object.assign({acts:[]},d))});cfg.stravaAt=r.synced||'';if(r.ytd){cfg.ytd=r.ytd}}};
 // Background redraws wait while he's dragging a workout.
-const paint=()=>{if(!drag&&!press)render()};
+const paint=()=>{if(!drag&&!press&&!swp)render()};
 async function refresh(force){
  // a request iOS froze in the background never finishes: after 40 s, start over
  if(busy&&Date.now()-busy<40e3)return;if(!cfg.url||!cfg.token){loadErr='setup';render();return}busy=Date.now();const me=++runN;
@@ -423,7 +427,7 @@ async function pushPlan(){
 function dayRow(date,list){
  const cell=sl=>{const l=list.filter(w=>w.date===date&&w.slot===sl&&!w.extra);if(!l.length)return['','',''];
   return l.length===1?[l[0].sport,l[0].title,l[0].min]:[l.map(w=>w.sport).join(' + '),l.map(w=>w.title).join(' | '),l.map(w=>w.min).join('+')]};
- const run=list.filter(w=>w.date===date&&w.kind==='run'&&!w.extra).reduce((a,w)=>a+(Number(w.mi)||0),0);
+ const run=list.filter(w=>w.date===date&&!w.extra).reduce((a,w)=>a+runMi(w),0);
  const old=rows.find(r=>r.date===date)||{};
  return {date,am:cell('AM'),pm:cell('PM'),bail:old.bail||'',mi:run||''};
 }
@@ -499,6 +503,7 @@ const effC=e=>e>=8?'#F97316':e>=5?'#FBBF24':'#D5DAE1';
 const bikeT=w=>{const t=String(w.title||'');let m;if(/ftp test/i.test(t))return 'FTP test';if((m=t.match(/(\d+)\s*\/\s*(\d+)\s*s\b/)))return m[1]+'/'+m[2]+'s';if((m=t.match(/(\d{2,3})\s*[-–]\s*(\d{2,3})\s*W\b/)))return m[1]+'–'+m[2]+' W';if((m=t.match(/(\d{2,3})\s*W\b/)))return m[1]+' W';if((m=t.match(/\bZ([1-5])\b/i)))return 'Z'+m[1];return ''};
 // The bit of a workout worth seeing on a small tile: "8×200 m", "30/15s", "Long 10 mi", "Upper A".
 const keyName=(t,k)=>{t=String(t||'').trim();if(!t)return 'Workout';let m;const lo=t.toLowerCase();
+ if(isBrick({kind:k,title:t})){const d=t.match(/brick:?\s*(\d+(?:\.\d+)?)\s*mi/i);return (/long ride/.test(lo)?'Long ride':/easy bike/.test(lo)?'Easy bike':'Ride')+(d?' + '+d[1]+' mi':' + run')}
  if(/time trial|\btt\b/.test(lo)&&(m=t.match(/\b(\d+(?:\.\d+)?\s*(?:k|km|mi))\b/i)))return m[1].replace(/\s+/g,'').toUpperCase().replace('MI',' mi')+' TT';
  if(/ftp test/.test(lo))return 'FTP test';
  if(/half|marathon|70\.3|ironman/.test(lo)&&/race|not a race|bmw|tal morrison|little elm/.test(lo))return shortName(t.split(/[:(]/)[0]);
@@ -507,7 +512,7 @@ const keyName=(t,k)=>{t=String(t||'').trim();if(!t)return 'Workout';let m;const 
  if((m=t.match(/(\d+)\s*\/\s*(\d+)\s*s\b/)))return m[1]+'/'+m[2]+'s';
  if((m=t.match(/(\d+)\s*[×x]\s*(\d+)\s*[×x]\s*\(?\s*(\d+)\s*s/i)))return m[1]+'×'+m[2]+' '+m[3]+'s';
  if((m=t.match(/(\d+)\s*[×x]\s*([\d.,]+)\s*(m|km|k|mi|min|s)\b/i)))return m[1]+'×'+m[2]+(m[3].toLowerCase()==='s'?'s':' '+m[3].toLowerCase());
- if(k==='lift'){if((m=t.match(/upper\s*([ab])\b/i)))return 'Upper '+m[1].toUpperCase();if(/plyo/i.test(t)&&/leg/i.test(t))return 'Plyos + legs';if(/plyo/i.test(t)&&/mobil/i.test(t))return 'Plyos + mobility';if(/leg/i.test(t))return /heavy/i.test(t)?'Legs heavy':'Legs';if(/core/i.test(t))return 'Core';return shortName(t)}
+ if(k==='lift'){if((m=t.match(/upper\s*([ab])\b/i)))return 'Upper '+m[1].toUpperCase();if(/plyo/i.test(t)&&!/no plyos/i.test(t)&&/leg/i.test(t))return 'Plyos + legs';if(/plyo/i.test(t)&&/mobil/i.test(t))return 'Plyos + mobility';if(/leg/i.test(t))return /heavy/i.test(t)?'Legs heavy':'Legs';if(/core/i.test(t))return 'Core';return shortName(t)}
  if(k==='yoga')return 'Yoga';
  if(k==='swim'){if((m=t.match(/([\d,]{3,})\s*m\b/)))return (/open.?water|ows/i.test(t)?'OW ':'Swim ')+m[1]+' m';return /technique|drill/i.test(t)?'Technique':'Swim'}
  const mi=(m=t.match(/(\d+(?:\.\d+)?)\s*mi\b/i))?m[1]+' mi':'',mn=(m=t.match(/(\d+)\s*min\b/i))?m[1]+'m':'';
@@ -539,8 +544,8 @@ function wkHist(end){const out=[];for(let i=11;i>=0;i--){const w=add(monday(end)
  if(!any&&BASE[w]){HK.forEach((k,j)=>h[k]=BASE[w][j]||0);const b=BASE_MI[w];if(b){m.run=b[0];m.bike=b[1];m.swim=b[2]}}
  const th=HK.reduce((a,k)=>a+h[k],0),tm=m.run+m.bike+m.swim;out.push({w,h,m,th,tm,n})}return out}
 // Planned distance for a week: run miles, bike at about 15 mph, swim metres.
-const planMi=list=>list.filter(w=>!w.extra).reduce((a,w)=>a+(w.kind==='run'?Number(w.mi)||0:w.kind==='bike'?(Number(w.min)||0)/60*15:w.kind==='swim'?swimM(w)/1609.34:0),0);
-const doneMi=list=>list.filter(w=>w.st==='done').reduce((a,w)=>a+actMi(w),0);
+const planMi=list=>list.filter(w=>!w.extra).reduce((a,w)=>a+(w.kind==='run'?Number(w.mi)||0:w.kind==='bike'?Math.max(0,(Number(w.min)||0)-runMi(w)*9)/60*15+runMi(w):w.kind==='swim'?swimM(w)/1609.34:0),0);
+const doneMi=list=>list.filter(w=>w.st==='done').reduce((a,w)=>a+actMi(w)+((w.act&&w.act.rmi)||0),0);
 // Form = fitness (42-day load) minus fatigue (7-day load), same maths as the Fitness tab.
 function formNow(){const T=today(),K=HK,load={};
  Object.entries(BASE).forEach(([w,v])=>{for(let i=0;i<7;i++)load[add(w,i)]=v.reduce((a,h,j)=>a+h*60*LF[K[j]],0)/7});
@@ -604,7 +609,7 @@ function monthV(){
  let h=`<div class="hd"><div class="row" style="gap:4px"><button type="button" class="ico" data-mo="-1" aria-label="Previous month">‹</button><div class="t" style="font-size:19px;padding:0 4px">${MON[m]} ${base.slice(0,4)}</div><button type="button" class="ico" data-mo="1" aria-label="Next month">›</button></div><div class="seg"><button type="button" data-mode="week" aria-pressed="false">Week</button><button type="button" data-mode="month" aria-pressed="true">Month</button></div></div>
  <div class="mgrid"><div class="mrow">${'MTWTFSS'.split('').map(x=>`<span class="gh" style="text-align:center">${x}</span>`).join('')}<span class="gh" style="text-align:center">h</span></div>`;
  for(let w=0;w<6;w++){let tot=0,cells='';for(let i=0;i<7;i++){const d=add(start,w*7+i),l=all.filter(x=>x.date===d&&!x.extra),mm=l.reduce((a,x)=>a+x.min,0);tot+=mm;
-  const run=l.filter(x=>x.kind==='run').reduce((a,x)=>a+(x.mi||0),0),lab=run?run+' mi':l.find(x=>x.kind==='bike')?hm(l.filter(x=>x.kind==='bike').reduce((a,x)=>a+x.min,0)):'';
+  const run=l.reduce((a,x)=>a+runMi(x),0),lab=run?run+' mi':l.find(x=>x.kind==='bike')?hm(l.filter(x=>x.kind==='bike').reduce((a,x)=>a+x.min,0)):'';
   cells+=`<button type="button" class="md${D(d).getMonth()!==m?' out':''}${d===T?' today':''}${l.some(isKey)?' key':''}" data-goto="${d}"><b>${D(d).getDate()}</b><span style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px">${l.map(x=>`<i style="height:${Math.max(3,x.min/150*30)}px;background:${HEX[x.kind]};opacity:${x.st==='done'?.45:1}"></i>`).join('')}</span><small>${lab}</small></button>`}
   h+=`<div class="mrow">${cells}<span class="num" style="align-self:center;font-size:11px;text-align:center">${tot?(tot/60).toFixed(1):''}</span></div>`}
  return h+`</div>`;
@@ -618,7 +623,7 @@ function calV(){
  <div class="cgrid"><div class="crow">${'MTWTFSS'.split('').map(x=>`<span class="gh" style="text-align:center">${x}</span>`).join('')}<span class="gh" style="text-align:center">mi</span></div>`;
  for(let w=0;w<6;w++){const ws=add(start,w*7);if(w===5&&D(ws).getMonth()!==m)break;let mi=0,cells='';
   for(let i=0;i<7;i++){const d=add(ws,i),l=all.filter(x=>x.date===d&&!x.extra&&x.kind!=='yoga').sort((a,b)=>a.slot.localeCompare(b.slot));
-   mi+=l.filter(x=>x.kind==='run').reduce((a,x)=>a+(Number(x.mi)||0),0);const r=l.find(x=>/race/i.test(String(x.title))&&/IRONMAN|Tal Morrison Half/.test(x.title));
+   mi+=l.reduce((a,x)=>a+runMi(x),0);const r=l.find(x=>/race/i.test(String(x.title))&&/IRONMAN|Tal Morrison Half/.test(x.title));
    cells+=`<button type="button" class="cd${D(d).getMonth()!==m?' out':''}${d===T?' today':''}${l.some(isKey)?' key':''}${r?' race':''}${d<T?' past':''}" data-goto="${d}"><b>${D(d).getDate()}</b>${l.length?l.map(x=>`<span style="color:${x.st==='done'?'var(--mu)':'var(--ink)'}"><i style="background:${HEX[x.kind]}"></i>${esc(calLab(x))}${x.st==='done'?' ✓':''}</span>`).join(''):'<span class="rs">Rest</span>'}</button>`}
   h+=`<div class="crow">${cells}<span class="num" style="align-self:center;font:800 11px IBM Plex Sans,sans-serif;text-align:center">${mi?Math.round(mi):''}</span></div>`}
  return h+`</div><div class="row" style="gap:10px;font:600 10.5px IBM Plex Sans,sans-serif;color:var(--mu);flex-wrap:wrap"><span class="row" style="gap:4px"><i style="width:10px;height:10px;border-radius:3px;box-shadow:inset 0 0 0 2px #E5484D"></i>Key workout</span><span>Tap a day to open its week</span></div>`;
@@ -951,20 +956,32 @@ let rec=null;function mic(){if(st.listen&&rec){rec.stop();return}st.tab='coach';
   rec.onend=()=>{st.listen=false;rec=null;render();const n=document.getElementById('msg');if(fin.trim()&&n){n.value=fin.trim();n.focus()}};
   rec.onerror=()=>{st.listen=false;rec=null;render();const n=document.getElementById('msg');if(n)n.focus()};
   rec.start();st.listen=true;render()}catch(err){st.listen=false;if(i)i.focus()}}
-let press=null,drag=null,suppress=false;
+let press=null,drag=null,suppress=false,swp=null;
+// Swipe left = next week (or month), right = previous. The page follows the finger.
+const swEl=()=>document.getElementById('grid')||scr.querySelector('.cgrid');
+const swReset=()=>{const g=swEl();if(g&&g.style.transform){const f=g.style.transform;g.style.transform='';if(g.animate)g.animate([{transform:f},{transform:'none'}],{duration:160,easing:'ease-out'})}};
+function swipeNav(n){
+ if(st.tab==='week')st.week=add(st.week,7*n);else{const d=D((st.month||today().slice(0,7))+'-15');d.setMonth(d.getMonth()+n);st.month=iso(d).slice(0,7)}
+ render();const g=swEl();if(g&&g.animate)g.animate([{transform:`translateX(${n*60}%)`,opacity:.2},{transform:'none',opacity:1}],{duration:200,easing:'ease-out'});
+}
 const startDrag=()=>{if(!press||drag)return;clearTimeout(press.timer);
-  suppress=true;
+  suppress=true;swp=null;
   const r=press.el.getBoundingClientRect(),g=press.el.cloneNode(true),hx=HEX[press.el.dataset.k]||'#888';g.classList.add('ghost');g.style.width=r.width+'px';g.style.height=r.height+'px';g.style.left=r.left+'px';g.style.top=r.top+'px';g.style.background=hx;document.body.appendChild(g);
   const wb=document.createElement('div');wb.className='dwarn';wb.innerHTML='<b>Drag to any day</b><span>Drop on any slot. Dropping on a workout keeps both.</span>';document.body.appendChild(wb);document.body.classList.add('dragging');
   const sw=sessions().find(x=>x.id===press.id);drag={id:press.id,slot:sw?sw.slot:'AM',g,wb,dx:press.x-r.left,dy:press.y-r.top};press.el.style.opacity=.25;if(navigator.vibrate)navigator.vibrate(10);};
 scr.addEventListener('pointerdown',e=>{
+ if(e.isPrimary===false||e.button>0)return;suppress=false;
+ if(st.tab==='week'||(st.tab==='season'&&st.sv==='cal'))swp={x:e.clientX,y:e.clientY,t:Date.now(),on:0,dx:0};
  const t=e.target.closest('.tile'),dl=e.target.closest('.dl');if(!t&&!dl)return;
  if(t&&t.classList.contains('extra'))return;
- press={x:e.clientX,y:e.clientY,el:t||dl,id:t&&t.dataset.id,day:dl&&dl.dataset.day,timer:setTimeout(()=>{if(press&&press.day){suppress=true;blockSheet(press.day);press=null;return}startDrag()},press_ms(t))};
+ press={x:e.clientX,y:e.clientY,el:t||dl,id:t&&t.dataset.id,day:dl&&dl.dataset.day,timer:setTimeout(()=>{if(press&&press.day){suppress=true;swp=null;blockSheet(press.day);press=null;return}startDrag()},press_ms(t))};
 });
-const press_ms=t=>t?220:450;
+const press_ms=t=>t?260:450;
 addEventListener('pointermove',e=>{
- if(press&&!drag&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8){if(press.id){startDrag();press=null}else{clearTimeout(press.timer);press=null}}
+ if(press&&!drag&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){clearTimeout(press.timer);press=null}
+ if(swp&&!drag){const dx=e.clientX-swp.x,dy=e.clientY-swp.y;swp.dx=dx;
+  if(!swp.on&&Math.hypot(dx,dy)>10){if(Math.abs(dx)>Math.abs(dy)){swp.on=1;suppress=true}else{swp=null;suppress=true}}
+  if(swp&&swp.on){const g=swEl();if(g)g.style.transform=`translateX(${dx}px)`}}
  if(!drag)return;e.preventDefault();
  drag.g.style.left=(e.clientX-drag.dx)+'px';drag.g.style.top=(e.clientY-drag.dy)+'px';
  document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop','warn'));
@@ -975,10 +992,13 @@ addEventListener('pointermove',e=>{
 },{passive:false});
 addEventListener('pointerup',()=>{
  if(press){clearTimeout(press.timer);press=null}
+ if(swp){const s=swp;swp=null;if(s.on){const a=Math.abs(s.dx);if(a>50||(a>22&&Date.now()-s.t<250))swipeNav(s.dx<0?1:-1);else swReset()}}
  if(drag){const d=drag;drag=null;d.g.remove();d.wb.remove();document.body.classList.remove('dragging');if(d.over){const [dt,sl]=d.over.split('|');moveSession(d.id,dt,sl)}else render()}
  if(suppress)setTimeout(()=>suppress=false,60)
 });
-addEventListener('pointercancel',()=>{if(press){clearTimeout(press.timer);press=null}if(drag){drag.g.remove();drag.wb.remove();drag=null;render()}});
+addEventListener('pointercancel',()=>{if(swp){swp=null;swReset()}suppress=false;if(press){clearTimeout(press.timer);press=null}if(drag){drag.g.remove();drag.wb.remove();drag=null;render()}});
+// iOS: once a workout is lifted, the finger moves it and nothing else.
+scr.addEventListener('touchmove',e=>{if(drag&&e.cancelable)e.preventDefault()},{passive:false});
 scr.addEventListener('contextmenu',e=>{if(e.target.closest('.tile,.dl'))e.preventDefault()});
 scr.addEventListener('click',async e=>{
  if(suppress){suppress=false;return}
