@@ -259,8 +259,10 @@ function spanish_(q) {
       var c = { es: es, en: String(x[1] || '').trim(), note: String(x[2] || '').trim().replace(/^N\/A$/i, ''), added: esDate_(x[3], tz, today), passes: cells.filter(function (v) { return ok.test(v); }), missed: '', row: r + 1, cells: cells };
       cards.push(c); if (!by['k' + es]) by['k' + es] = c;
     }
+    var seen = {}, key = function (when, es, ans) { return Math.round(new Date(when).getTime() / 1000) + '|' + String(es).trim() + '|' + ans; }; // an answer sent twice is logged once
     var lg = book.getSheetByName(ES_LOG), last = lg ? lg.getLastRow() : 0, from = Math.max(2, last - 1999);
     if (last > 1) lg.getRange(from, 1, last - from + 1, 4).getValues().forEach(function (x) {
+      seen[key(x[0], x[1], x[2])] = 1;
       var c = by['k' + String(x[1]).trim()], d = c && /^(no|false)$/i.test(String(x[3]).trim()) ? esDate_(x[0], tz, today) : '';
       if (d > (c ? c.missed : '')) c.missed = d;
     });
@@ -275,7 +277,8 @@ function spanish_(q) {
         }
       }
       var when = new Date(Number(o.ts) || Date.now()); if (Utilities.formatDate(when, tz, 'yyyy-MM-dd') !== o.date) when = Utilities.parseDate(o.date, tz, 'yyyy-MM-dd');
-      logs.push([when, c.es, o.t === 'miss' ? 'Missed' : 'Got it', o.t === 'miss' ? 'No' : 'Yes']);
+      var ans = o.t === 'miss' ? 'Missed' : 'Got it', k = key(when, c.es, ans);
+      if (!seen[k]) { seen[k] = 1; logs.push([when, c.es, ans, o.t === 'miss' ? 'No' : 'Yes']); }
     });
     if (logs.length) {
       if (!lg) lg = book.insertSheet(ES_LOG, book.getSheets().length);
