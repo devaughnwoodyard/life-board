@@ -103,6 +103,8 @@ body.dragging .cell.empty{box-shadow:inset 0 0 0 1.5px var(--line)}
 .nav button[aria-current=page]{color:var(--acc);font-weight:800}
 .sheetbg{position:fixed;inset:0;background:rgba(30,42,54,.38);z-index:40}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--s1);border-radius:20px 20px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px));z-index:41;display:flex;flex-direction:column;gap:12px;max-height:90%;overflow:auto;user-select:text}
+.lsub{font:500 14px/1.35 IBM Plex Sans,sans-serif;color:var(--mu)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--line)}.li>span{min-width:0;overflow-wrap:anywhere}.li b{display:block;font:600 16px/1.25 IBM Plex Sans,sans-serif}.li small{display:block;margin-top:1px;font:500 13px/1.3 IBM Plex Sans,sans-serif;color:var(--mu)}.li em{flex:none;white-space:nowrap;font:700 17px/1.2 IBM Plex Sans Condensed,IBM Plex Sans,sans-serif}.lh{padding:12px 0 5px}
 .sheet:before{content:"";width:36px;height:4px;border-radius:2px;background:#C4CBD4;align-self:center}
 .stp{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:8px;align-items:center}
 .stp button{height:48px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);font-size:22px}
@@ -268,7 +270,7 @@ input,textarea{border-radius:6px}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='55'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='56'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -865,6 +867,27 @@ const ovl=document.getElementById('ovl');
 const close=()=>{ovl.innerHTML=''};
 const open=h=>{ovl.innerHTML=`<div class="sheetbg" data-close></div><div class="sheet" role="dialog">${h}</div>`};
 let draft=null;
+// lift/yoga text -> {sub, secs:[{h, items:[{n, dose, note}]}]}; text it can't break up stays whole, nothing is dropped
+function liftParts(t){
+ const cut=(x,re)=>{const o=[];let d=0,b='';for(let i=0;i<x.length;i++){const c=x[i];if(c==='(')d++;else if(c===')')d=Math.max(0,d-1);const m=d?null:x.slice(i).match(re);if(m&&m.index===0&&m[0]){o.push(b);b='';i+=m[0].length-1}else b+=c}o.push(b);return o.map(y=>y.trim()).filter(Boolean)};
+ const cap=x=>x.charAt(0).toUpperCase()+x.slice(1),secs=[];let sub='',cur=null,each='';
+ const sec=h=>{each='';secs.push(cur={h,items:[]})};
+ cut(String(t||''),/^(?:\s*\n\s*|\s+\|\s+|;\s+|\.\s+(?=[A-Z])|\s+first, then\s+(?=[A-Z]))/).forEach((g,gi)=>{
+  const c=cut(g,/^:\s+/);
+  if(c.length>1){const h=c.shift();g=c.join(': ');
+   if(gi===0){sub=[(h.match(/\(([^)]*)\)/)||[])[1],(h.match(/\bmin\b[,\s]*(.*)$/)||[])[1]].filter(Boolean).join(', ');sec('')}
+   else sec(cap(h.replace(/^finish with\s+/i,'')))}
+  else if(!cur||gi)sec('');
+  cut(g,/^(?:,\s+|\s\+\s)/).forEach(x=>{
+   let m=x.match(/^core:\s+(.*)$/i);if(m){sec('Core');x=m[1]}
+   if(/^then\s/i.test(x)){x=x.replace(/^then\s+/i,'');if(cur.h)sec('Finish')}
+   m=x.match(/^(\d+ (?:easy )?sets) each of\s+(.*)$/i);if(m){each=m[1];x=m[2]}
+   let note='';x=x.replace(/\s*\(([^)]*)\)/g,(_,n)=>{note+=(note?', ':'')+n;return ''}).replace(/^(McGill.*?) first$/i,'$1');
+   m=x.match(/^(.*?\S)\s+((?:\d+(?:-\d+)?×\d+(?:-\d+)?|\d+(?:-\d+)? (?:min|rounds?|sets?))(?: per (?:leg|side|arm))?)$/i);
+   cur.items.push({n:cap(m?m[1]:x),dose:(m?m[2]:each).replace('×',' × ').replace(/-/g,'–').replace(/ per /,' / '),note})})});
+ return {sub:cap(sub),secs:secs.filter(x=>x.items.length)}}
+function liftList(t){const L=liftParts(t);
+ return `${L.sub?`<div class="lsub">${esc(L.sub)}</div>`:''}<div class="llist">${L.secs.map(g=>`${g.h?`<div class="k lh">${esc(g.h)}</div>`:''}${g.items.map(i=>`<div class="li"><span><b>${esc(i.n)}</b>${i.note?`<small>${esc(i.note)}</small>`:''}</span>${i.dose?`<em class="num">${esc(i.dose)}</em>`:''}</div>`).join('')}`).join('')}</div>`}
 function viewSheet(id){
  const w=sessions().find(x=>x.id===id);if(!w)return;const P=wParts(w),a=w.act,done=w.st==='done';
  const row=(l,x)=>`<div style="display:grid;grid-template-columns:${l===null?'1fr':'76px minmax(0,1fr)'};gap:8px;padding:7px 0;border-top:1px solid var(--line)">${l===null?'':`<span class="k" style="padding-top:${l==='Main set'?5:2}px">${esc(l)}</span>`}<span style="font:${l==='Main set'?'700 17px/1.35':'500 14px/1.4'} IBM Plex Sans,sans-serif;overflow-wrap:anywhere">${esc(x)}</span></div>`;
@@ -874,7 +897,7 @@ function viewSheet(id){
    <div style="display:flex;align-items:center;gap:10px;margin-top:6px">${ic(w.kind,HEX[w.kind],22)}<b style="font:800 28px/1.1 IBM Plex Sans,sans-serif">${esc(keyName(w.title,w.kind))}</b></div>
    <div class="row" style="gap:8px;margin-top:8px"><b class="num" style="font-size:17px">${dur(a&&done?Math.round(a.min):w.min)}${a&&done?` <span class="sub" style="font-size:13px">of ${dur(w.min)}</span>`:''}</b>${efH}</div></div>
    <button type="button" class="sub" data-close style="padding:10px">Close</button></div>
-  <details style="font-size:13px"><summary class="sub" style="cursor:pointer;padding:4px 0">Details</summary><div style="padding:6px 0;line-height:1.45;color:var(--mu);overflow-wrap:anywhere">${esc(w.title)}</div></details>
+  ${liftList(w.title)}
   ${w.extra?'':`<div class="acts"><button type="button" data-close>Close</button><button type="button" class="go" data-edit="${esc(w.id)}">Edit</button></div>`}`);return}
  const tgt=[w.kind==='run'&&w.mi?w.mi+' mi':'',dur(w.min),w.kind==='bike'?bikeT(w):'',w.kind==='swim'&&swimM(w)?swimM(w).toLocaleString()+' m':''].filter(Boolean).join(' · ');
  open(`<div class="row sp" style="align-items:flex-start"><div style="min-width:0;flex:1"><div class="k">${kyH}${DN[(D(w.date).getDay()+6)%7]} ${fmtD(w.date)} · ${w.slot} · ${esc(SPORT[w.kind]||w.kind)}${done?' · done ✓':w.st==='miss'?' · missed':''}</div>
