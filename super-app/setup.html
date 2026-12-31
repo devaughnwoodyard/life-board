@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Set up Super App</title>
+<html lang="en"><head><meta charset="utf-8"><title>Set up DW Planner</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/favicon.svg">
 <style>
 :root{color-scheme:light dark}
 body{margin:0 auto;max-width:680px;padding:36px 20px 80px;font:17px/1.55 "Schibsted Grotesk",Helvetica,Arial,sans-serif;background:light-dark(#fff,#121212);color:light-dark(#111,#f1f0ec)}
@@ -10,29 +10,52 @@ ol{padding-left:22px;margin:0}li{margin:8px 0}a{color:inherit}
 button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;border-radius:6px;background:light-dark(#111,#f1f0ec);color:light-dark(#fff,#121212);cursor:pointer;margin:4px 0}
 .s{color:light-dark(#66645f,#a5a39c);font-size:15px}
 </style></head><body>
-<h1>Connect Super App to Google</h1>
-<p>Do this once, on your Mac. It makes a small script in your own Google account that holds your to-dos and notes in a private Google Sheet and reads your calendar and Gmail. It’s the same kind of script Train uses, but separate, so Train isn’t touched.</p>
+<h1>Connect DW Planner to Google</h1>
+<p>Do this once, on your Mac. It makes a small script in your own Google account. The script holds your stickies, to-dos and plans in a private Google Sheet, keeps photos and files in a private Drive folder, and reads your calendar, your Gmail and your Spanish Sheet. It’s the same kind of script Train uses, but separate, so Train isn’t touched.</p>
+<p><b>Did these steps before the redesign?</b> <a href="#update">Update your script</a> instead.</p>
 <h2>1. Make the script</h2>
-<ol><li>Open <a href="https://script.google.com/create" target="_blank" rel="noopener">a new Apps Script project</a>. Name it Super App.</li>
+<ol><li>Open <a href="https://script.google.com/create" target="_blank" rel="noopener">a new Apps Script project</a>. Name it DW Planner.</li>
 <li>Delete what’s in <b>Code.gs</b> and paste this in its place.<br><button data-f="apps-script/Code.gs">Copy the script</button></li>
 <li>Open <b>Project Settings</b> (the gear) and tick <b>Show “appsscript.json” manifest file in editor</b>.</li>
 <li>Go back to the editor, open <b>appsscript.json</b>, and replace everything in it with this.<br><button data-f="apps-script/appsscript.json">Copy the settings</button></li>
 <li>Save both files.</li></ol>
 <h2>2. Get your key</h2>
 <ol><li>Open <b>Code.gs</b>, choose <b>setup</b> at the top, and press <b>Run</b>.</li>
-<li>Approve access. Google warns that the app isn’t verified, because you’re its only author. Choose <b>Advanced</b>, then <b>Go to Super App</b>.</li>
+<li>Approve access. Google warns that the app isn’t verified, because you’re its only author. Choose <b>Advanced</b>, then <b>Go to DW Planner</b>.</li>
 <li>Copy the key from the <b>Execution log</b>.</li></ol>
-<p class="s">It asks for Calendar, Google Sheets and read-only Gmail. It can’t send, change or delete email.</p>
+<p class="s">It asks for Calendar, Google Sheets, read-only Gmail, and Drive for only the files this script makes. It also asks to “connect to an external service”, which is how it reads those files back from Drive. It can’t send, change or delete email, and it can’t see the rest of your Drive.</p>
 <h2>3. Publish it</h2>
 <ol><li>Choose <b>Deploy</b>, <b>New deployment</b>, then the type <b>Web app</b>.</li>
 <li>Set <b>Execute as</b> to <b>Me</b> and <b>Who has access</b> to <b>Anyone</b>, then <b>Deploy</b>.</li>
 <li>Copy the <b>Web app</b> address. It ends in <b>/exec</b>.</li></ol>
 <p class="s">“Anyone” lets the app reach the script. The script refuses every request that doesn’t carry your key, so keep the key private.</p>
 <h2>4. Connect your devices</h2>
-<ol><li>In <a href="./">Super App</a>, open <b>Settings</b>, paste the address and the key, and choose <b>Connect</b>.</li>
+<ol><li>In <a href="./">DW Planner</a>, open <b>Settings</b>, paste the address and the key, and choose <b>Connect</b>.</li>
 <li>For your iPhone, choose <b>Copy code for another device</b> in Settings on the Mac.</li>
 <li>On the iPhone, open the app in Safari, choose <b>Share</b>, then <b>Add to Home Screen</b>.</li>
 <li>Open it from the Home Screen, go to <b>Settings</b>, and paste the code in the first box.</li></ol>
+<h2 id="update">Update a script you already have</h2>
+<ol><li>Open your project at <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>. It may be named Super App.</li>
+<li>Replace everything in <b>Code.gs</b>.<br><button data-f="apps-script/Code.gs">Copy the script</button></li>
+<li>Replace everything in <b>appsscript.json</b>.<br><button data-f="apps-script/appsscript.json">Copy the settings</button></li>
+<li>Save both, choose <b>setup</b> at the top, press <b>Run</b>, and approve the new access.</li>
+<li>Choose <b>Deploy</b>, <b>Manage deployments</b>, the pencil, then <b>Version: New version</b>, and <b>Deploy</b>. The address and key stay the same, so your devices stay connected.</li></ol>
+<h2 id="siri">“Hey Siri, add to sticky”</h2>
+<ol><li>In DW Planner, open <b>Settings</b> and choose <b>Copy the Siri key</b>. This key can only add to-dos.</li>
+<li>In the <b>Shortcuts</b> app, press <b>+</b> and name the shortcut <b>Add to sticky</b>. The name is what you say to Siri.</li>
+<li>Add the action <b>Dictate Text</b>.</li>
+<li>Add <b>Get Contents of URL</b>. For the URL, paste your web app address, the one ending in <b>/exec</b>.</li>
+<li>Press the arrow on that action. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
+<li>Add a <b>Text</b> field named <b>key</b> and paste the Siri key.</li>
+<li>Add a <b>Text</b> field named <b>text</b> and choose the variable <b>Dictated Text</b>.</li>
+<li>Add <b>Get Dictionary Value</b>, and set it to get the value for <b>data.said</b> in <b>Contents of URL</b>.</li>
+<li>Add <b>Speak Text</b> with that value, so Siri says what it added.</li></ol>
+<p class="s">Say “Hey Siri, add to sticky”, wait for the prompt, then say something like “buy rice in Groceries” or “call the dentist Friday at 9”. It appears the next time the app syncs, and the app sorts out the date and the sticky. With no sticky named, it goes to Inbox. Shortcuts sync between your iPhone and Mac through iCloud.</p>
+<h2 id="mac">Get your files in a folder on your Mac</h2>
+<ol><li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noopener">Google Drive for desktop</a> and sign in with the same Google account.</li>
+<li>In Finder, open <b>Google Drive</b>, <b>My Drive</b>, <b>DW Planner Files</b>. There’s one folder for each project tag, and one for photos. It appears after you add your first file.</li>
+<li>Right-click <b>DW Planner Files</b> and choose <b>Available offline</b>, so the files are really on the Mac.</li></ol>
+<p class="s">A file you drop in a sticky lands in the folder named for its project tag. Changing the tag moves it. Deleting it in the app puts it in Drive’s trash for 30 days.</p>
 <script>
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-f]'); if (!b) return; const was = b.dataset.t ||= b.textContent;
