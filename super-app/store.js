@@ -10,7 +10,7 @@ const Store = (() => {
   const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s), isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   const num = (v, a, b, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(b, Math.max(a, +v)) : d, str = v => typeof v === 'string' ? v : '';
   const okId = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v);
-  let D = {stickies: [], tasks: [], plans: {}}, J = {}, files = {}, warn = () => {}, settings = {};
+  let D = {stickies: [], tasks: [], plans: {}, logs: []}, J = {}, files = {}, warn = () => {}, settings = {};
   const fresh = new Set(); // files added on this device that Drive hasn't been told about
 
   // ---------- rows to screen ----------
@@ -20,7 +20,7 @@ const Store = (() => {
     if (b.type === 'link') return okId(b.to) ? {id: b.id, type: 'link', to: b.to} : null;
     if (b.type === 'deck') return {id: b.id, type: 'deck'};
     if (b.type === 'file') return {id: b.id, type: 'file', name: str(b.name) || 'File', size: num(b.size, 0, 1e9, 0), mime: str(b.mime), tag: str(b.tag)};
-    if (b.type === 'table') { const c = Array.isArray(b.cells) ? b.cells.filter(Array.isArray) : [], w = Math.max(1, ...c.map(r => r.length)); return c.length ? {id: b.id, type: 'table', head: !!b.head, cells: c.map(r => Array.from({length: w}, (_, i) => String(r[i] ?? '')))} : null; }
+    if (b.type === 'table') { const c = Array.isArray(b.cells) ? b.cells.filter(Array.isArray) : [], w = Math.max(1, ...c.map(r => r.length)); return c.length ? {id: b.id, type: 'table', head: !!b.head, ...(typeof b.sum === 'boolean' && {sum: b.sum}), cells: c.map(r => Array.from({length: w}, (_, i) => String(r[i] ?? '')))} : null; }
     if (b.type === 'photos') { const p = (Array.isArray(b.photos) ? b.photos : []).filter(p => okId(p?.id)).map(p => ({id: p.id, name: str(p.name), ar: num(p.ar, .1, 10, 1)})); return p.length ? {id: b.id, type: 'photos', photos: p} : null; }
     return null;
   };
@@ -35,6 +35,7 @@ const Store = (() => {
     D.stickies.forEach((s, i) => { const {id, ...x} = s; out['stickies/' + id] = {...x, ord: i}; });
     for (const t of D.tasks) out['todos/' + t.id] = {title: t.text.slice(0, 500), due: t.date || null, time: t.date && t.time ? t.time : null, repeat: t.date && t.repeat || 'none', details: t.details || '', done: !!t.done, doneAt: t.doneAt || null, createdAt: t.createdAt || Date.now(), monthDay: t.repeat === 'monthly' && t.date ? t.monthDay || +t.date.slice(8) : null, source: t.source || null, s: t.s || ''};
     for (const d in D.plans) out['plans/' + d] = {blocks: D.plans[d]};
+    for (const l of D.logs || []) out['logs/' + l.id] = {d: l.d, m: l.m, k: l.k};
     return out;
   };
   const filesOf = () => { const f = {}; for (const s of D.stickies) for (const r of s.rows) for (const b of r.blocks) { if (b.type === 'file') f[b.id] = {tag: b.tag || s.project || s.name, name: b.name, type: b.mime}; if (b.type === 'photos') for (const p of b.photos) f[p.id] = {tag: 'Photos', name: (p.name || 'Photo') + '.jpg', type: 'image/jpeg'}; } return f; };
@@ -79,6 +80,8 @@ const Store = (() => {
     D.stickies = Object.entries(st).map(([id, s]) => sticky(id, s)).sort((a, b) => a.ord - b.ord || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     D.tasks = Object.entries(td).filter(([, t]) => typeof t.title === 'string').map(([id, t]) => task(id, t)).sort((a, b) => a.createdAt - b.createdAt);
     D.plans = Object.fromEntries(Object.entries(pl).filter(([d]) => isDate(d)).map(([d, p]) => [d, (Array.isArray(p.blocks) ? p.blocks : []).map(planBlock).filter(Boolean)]));
+    // Spanish time: one row per entry, so two devices can log on the same day without losing either.
+    D.logs = Object.entries(Cloud.items('logs')).filter(([, l]) => isDate(l.d) && l.m > 0).map(([id, l]) => ({id, d: l.d, m: num(l.m, 1, 1440, 1), k: str(l.k) || 'Study'})).sort((a, b) => a.d.localeCompare(b.d) || a.id.localeCompare(b.id));
     settings = {hide: [], work: [], joint: '', people: '', ...Cloud.items('settings').app};
     D.stickies.forEach(s => { delete s.ord; });
     remember(); files = filesOf();
