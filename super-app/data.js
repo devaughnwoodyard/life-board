@@ -120,7 +120,7 @@ const Cloud = (() => {
   })();
 
   // ---------- mic ----------
-  function mic({start, text, stop, error}) {
+  function mic({long, start, text, stop, error}) {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return null;
     let r = null;
     return {
@@ -128,7 +128,7 @@ const Cloud = (() => {
       start() {
         if (r) return;
         const me = r = new R(); let said = '', bad = false, heard = false;
-        me.lang = 'en-US'; me.interimResults = true; me.continuous = false;
+        me.lang = 'en-US'; me.interimResults = true; me.continuous = !!long;
         const wait = setTimeout(() => { if (!heard) { bad = true; me.abort(); done(); error(); } }, 9000);
         const done = () => { clearTimeout(wait); if (r === me) { r = null; stop(bad ? '' : said); } };
         me.onresult = e => { heard = true; said = [...e.results].map(x => x[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); text(said); };
