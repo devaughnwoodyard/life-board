@@ -65,6 +65,8 @@ const parse = (() => {
       return H * 60 + M;
     };
     const A = '\\s?(a\\.?m\\.?|p\\.?m\\.?)';
+    // 24-hour style: "0600", "at 1400", "1400 hrs". Without "at", only a leading zero or "hrs" counts, so "buy 1500 nails" keeps its number.
+    if (time === null) cut(new RegExp(L + '(?:(?:at |by |around |about |@ ?)([01]\\d|2[0-3]):?([0-5]\\d)(?: ?(?:hrs?|hours))?|(0\\d):?([0-5]\\d)(?: ?(?:hrs?|hours))?(?! ?[ap]\\.?m)|([01]\\d|2[0-3])([0-5]\\d) ?(?:hrs?|hours))(?! ?[ap]\\.?m)' + E, 'i'), m => { const h = m[1] || m[3] || m[5], n = m[2] || m[4] || m[6]; if (/:/.test(m[0]) && h[0] !== '0') return false; time = +h * 60 + +n; });
     if (time === null) cut(new RegExp(L + `(?:from |at |between )?(\\d{1,2})(?::(\\d\\d))?(?:${A})?\\s?(?:-|–|to|until|till|and)\\s?(\\d{1,2})(?::(\\d\\d))?${A}` + E, 'i'), m => range(m)) ||
     cut(new RegExp(L + `(?:from|between) (\\d{1,2})(?::(\\d\\d))?(?:${A})?\\s?(?:-|–|to|until|till|and)\\s?(\\d{1,2})(?::(\\d\\d))?(?:${A})?` + E, 'i'), m => range(m)) ||
     cut(new RegExp(L + `(?:at |by |around |about |@ ?)?(\\d{1,2})(?::(\\d\\d))?${A}` + E, 'i'), m => { const t = mins(m[1], m[2], mer(m[3])); if (t === null || +m[1] < 1) return false; time = t; }) ||
