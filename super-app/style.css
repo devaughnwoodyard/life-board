@@ -302,7 +302,7 @@ tfoot td{padding:7px 10px!important;font-weight:700;font-variant-numeric:tabular
 
 @media(max-width:899px) and (min-width:820px){.toggle{--w:70px}.top{gap:8px}}
 /* flashcards */
-.time{margin-bottom:12px}.fr details,details.fr{display:block}details.fr summary{cursor:pointer}details.fr summary b{display:inline}details.fr .fr{margin-top:8px}.time .rp{flex:none;margin:2px 0 10px}.time .fr .ib{width:34px;height:34px;flex:none}.fr.wk b{display:flex;align-items:center;gap:5px}.fr.wk svg{width:15px;height:15px;color:var(--accent)}
+.time{margin-bottom:12px}.fr details,details.fr{display:block}details.fr summary{cursor:pointer}.time summary b{display:inline!important}details.fr .fr{margin-top:8px}.time .rp{flex:none;margin:2px 0 10px}.time .fr .ib{width:34px;height:34px;flex:none}.fr.wk b{display:flex;align-items:center;gap:5px}.fr.wk svg{width:15px;height:15px;color:var(--accent)}
 .hrs{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:34px;padding:0 4px 4px;font-weight:600;font-size:.95em;text-align:left}.hrs svg{width:16px;height:16px;flex:none}
 .deck{background:color-mix(in srgb,var(--tag,var(--c5)) 55%,var(--paper));border-radius:18px;padding:12px 14px 6px;box-shadow:var(--s1),inset 0 1px var(--hi)}
 .dh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:9px}.dh b{font-size:1.07em}.dh small,.fr small{display:block;color:color-mix(in srgb,var(--ink) 80%,transparent)}
