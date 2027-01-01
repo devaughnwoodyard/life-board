@@ -270,7 +270,7 @@ input,textarea{border-radius:6px}
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cfg=ls.get('2b-sync',{});                       // shared with the old app: same URL + key
 let rows=ls.get('tr-plan',[]);                       // plan sheet rows
-const APPV='57'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
+const APPV='58'; // keep equal to the number in sw.js CACHE (lifeboard-t36)
 let msgs=ls.get('tr-msgs',{});                       // coach thread + blocked days (synced, collection "coach"/"blocks")
 let dirty=ls.get('tr-dirty',{});                     // id -> collection, waiting to sync
 let planQ=ls.get('tr-planq',{});                     // date -> day row, waiting for the sheet
@@ -310,7 +310,7 @@ const PH=[['2026-11-30','2026-12-14','Aerobic recovery','Easy only. Absorb Novem
 ['2027-02-08','2027-03-07','70.3 race-specific','Race-pace long rides with brick runs, run up to 40 mi. 3:15 dress rehearsal Feb 28.'],
 ['2027-03-08','2027-03-14','70.3 taper','One-week taper. Nothing big on the bike or in the water. Little Elm Mar 14.'],
 ['2027-03-15','2027-03-28','Recovery','Ten days easy or off, then easy running back to 30 mi. No bike.'],
-['2027-03-29','2027-04-25','Half build','Run + lift only. 32, 35, 40 mi, then a down week with the 10K time trial Apr 24.'],
+['2027-03-29','2027-04-25','Half build','Run + lift only. 32, 35, 40 mi, then a down week with the Tal Morrison 10K Apr 24.'],
 ['2027-04-26','2027-05-02','Half sharpening','Second 40 mi week. 2×2 mi at race pace Apr 29.'],
 ['2027-05-03','2027-05-15','Half taper','4-6-1 on the track May 4, 2×1 mi at race pace May 11. Fiesta De Mayo May 15: 6:13/mi.'],
 ['2027-05-16','2027-05-31','Transition','Easy running + lifting. No bike or swim. Fix niggles.'],
