@@ -130,6 +130,15 @@ const cwBtns=t=>COLORS.map(([k,n])=>B('color2','<i></i><i></i><i></i>'+(t?'<span
 /* ---------- shell ---------- */
 const OFF=()=>Cloud.link()?'':'<i class="offd" title="Google isn’t connected"></i>';
 const NAV=[['stickies','Stickies'],['today','Today']],MNAV=NAV;
+/* Redraw around the box you're typing in. Replacing that box would close a phone's keyboard and open it again. */
+function draw(html){const box=$('#root'),a=document.activeElement,sel=!a||!box.contains(a)?'':a.dataset.t?'[data-t="'+a.dataset.t+'"]':a.dataset.c?'[data-c="'+a.dataset.c+'"]':a.id==='q'?'#q':a.closest('.main .addrow')&&a.matches('input')?'[data-form="'+a.form.dataset.form+'"][data-v="'+a.form.dataset.v+'"] input':'';
+ const n=document.createElement('div');n.innerHTML=html;const b=sel&&$('.main '+sel,n),up=(e,top)=>{const l=[];for(;e!==top;e=e.parentElement)l.unshift(e);return l},A1=b?up(a,box):[],B1=b?up(b,n):[];
+ if(!b||$('.app').dataset.k!==$('.app',n).dataset.k||A1.length!==B1.length||A1.some((e,i)=>e.tagName!==B1[i].tagName)){box.innerHTML=html;return}
+ const y=a.getBoundingClientRect().top,v=b.value;
+ A1.forEach((e,i)=>{const w=B1[i],p=e.parentNode;[...p.childNodes].forEach(c=>{if(c!==e)c.remove()});let past=false;[...w.parentNode.childNodes].forEach(c=>{if(c===w)past=true;else if(past)p.append(c);else p.insertBefore(c,e)});
+  [...e.attributes].forEach(t=>{if(!w.hasAttribute(t.name))e.removeAttribute(t.name)});[...w.attributes].forEach(t=>{if(e.getAttribute(t.name)!==t.value)e.setAttribute(t.name,t.value)})});
+ if(a.value!==v)a.value=v;
+ const sc=a.closest('.content');if(a.form&&sc)sc.scrollTop+=a.getBoundingClientRect().top-y;return true}
 function render(){
  const sc=$$('.scroll,.content').map(e=>e.scrollTop),same=app()?.dataset.k===ui.view+open,act=document.activeElement?.dataset?.t,cell=document.activeElement?.dataset?.c,pos=document.activeElement?.selectionStart;
  const w=wide(),s=open&&stk(open);if(open&&!s)open=null;
@@ -141,9 +150,9 @@ function render(){
  const side=w?'<aside class="sidebar"><div class="brand">'+LOGO+'</div>'+NAV.map(([k,l])=>B('nav',ic(k)+'<span class="t">'+l+'</span>',{v:k,c:'navb'+(ui.view===k&&!s?' on':''),x:tip(k[0].toUpperCase())})).join('')+'<div class="sideh">My stickies'+B('newsticky',ic('plus'),{c:'ib',l:'New sticky'})+'</div><div class="sidelist">'+vis().map(x=>'<button class="navb'+(open===x.id?' cur':'')+'" data-a="open" data-v="'+x.id+'" data-side="'+x.id+'" style="'+tagS(x)+'"><i class="dot"></i><span class="t">'+esc(x.name)+'</span><span class="n">'+(openN(x.id)||'')+'</span></button>').join('')+'</div>'+'<div class="cws" role="group" aria-label="Colors">'+cwBtns()+'</div>'+B('settings',ic('gear')+'<span class="t">Settings</span>'+OFF(),{c:'navb'})+'</aside>':'';
  const foot=w?'':s?'':'<nav class="tabs">'+MNAV.map(([k,l])=>B('nav',ic(k)+l,{v:k,c:ui.view===k?'on':''})).join('')+'</nav>';
  if(document.querySelector('meta[name=theme-color]'))setTimeout(()=>{const a=app();if(a)$('meta[name=theme-color]').content=getComputedStyle(a).getPropertyValue(wide()?'--side':'--bg').trim()});
- $('#root').innerHTML=(document.documentElement.style.colorScheme=ui.dark?'dark':'light','')+'<div class="app'+(ui.dark?' dark':'')+' cw-'+ui.color+'" data-k="'+ui.view+open+'" style="--fs:'+ui.fs+'">'+side+'<main class="main">'+head+notice()+'<div class="content'+(fixed?' fixed':'')+'">'+body+'</div>'+foot+'</main></div>';
+ document.documentElement.style.colorScheme=ui.dark?'dark':'light';const kept=draw('<div class="app'+(ui.dark?' dark':'')+' cw-'+ui.color+'" data-k="'+ui.view+open+'" style="--fs:'+ui.fs+'">'+side+'<main class="main">'+head+notice()+'<div class="content'+(fixed?' fixed':'')+'">'+body+'</div>'+foot+'</main></div>');
  document.body.style.background=getComputedStyle(app()).backgroundColor;
- fit();if(same)$$('.scroll,.content').forEach((e,i)=>e.scrollTop=sc[i]||0);else if(ui.view==='today'&&!s)homePlan();
+ fit();if(same)$$('.scroll,.content').forEach((e,i)=>{if(!kept||!e.contains(document.activeElement))e.scrollTop=sc[i]||0});else if(ui.view==='today'&&!s)homePlan();
  if(ui.view==='stickies'&&!s){const b=$('.board');if(b&&b.style.getPropertyValue('--cols')!=cols()){b.style.setProperty('--cols',cols())}}
  if(act&&same){const e=$('[data-t="'+act+'"]');if(e){e.focus({preventScroll:true});e.setSelectionRange(pos,pos)}}
  if(cell&&same)$('[data-c="'+cell+'"]')?.focus({preventScroll:true});
@@ -419,7 +428,7 @@ function header(whole){const e=document.activeElement,f=e?.dataset?.t&&findB(e.d
  if(!one){toast('Give this text its own line first. Its handle on the left has that choice.');return}
  const a=v.lastIndexOf('\n',p-1)+1,z=(v.indexOf('\n',p)+1||v.length+1)-1,up=v.slice(0,a).replace(/\n$/,''),dn=v.slice(z+1);
  mutate(()=>{b.h=true;b.text=v.slice(a,z);s.rows.splice(ri,1,...(up.trim()?[R([T(up)])]:[]),r,...(dn.trim()?[R([T(dn)])]:[]))});caret(b.id,p-a)}
-document.addEventListener('mousedown',e=>{if(e.target.closest?.('.nbar'))e.preventDefault()}); /* keeps your place in the note */
+document.addEventListener('mousedown',e=>{if(e.target.closest?.('.nbar,.addrow button'))e.preventDefault()}); /* keeps your place, and the phone's keyboard open */
 /* ---------- writing ---------- */
 function tail(){const s=stk(open),r=s.rows.at(-1),l=r?.blocks.length===1&&r.blocks[0].type==='text'&&!r.blocks[0].h?r.blocks[0]:null;let id=l?.id;if(!l){const b=T('');id=b.id;s.rows.push(R([b]));save();render()}const e=$('[data-t="'+id+'"]');if(l&&l.text&&!l.text.endsWith('\n')){l.text+='\n';e.value=l.text;fit1(e)}e.focus();e.setSelectionRange(e.value.length,e.value.length)}
 document.addEventListener('input',e=>{const t=e.target;
@@ -433,7 +442,7 @@ document.addEventListener('change',e=>{if(e.target.id==='s_joint'||e.target.id==
 document.addEventListener('focusout',e=>{const id=e.target.dataset?.t;if(!id||drag)return;const f=findB(id);if(f&&!f.b.text.trim())setTimeout(()=>{if(document.activeElement?.dataset?.t===id||drag||sheet)return;const g=findB(id);if(g&&!g.b.text.trim()){g.r.blocks.splice(g.bi,1);delete g.r.split;tidy();save();$('[data-b="'+id+'"]')?.closest('.row').classList.contains('multi')?render():$('[data-b="'+id+'"]')?.closest('.row')?.remove()}},150)});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;if(f.dataset.form==='link'){connect(f);return}const x=$('input',f).value,k=f.dataset.form,v=f.dataset.v;if(!x.trim())return;
  if(k==='mail'){mail.q=x;searchMail();return}if(k==='link')return;
- if(k==='plan'){const b=parsePlan(x);if(!b.title){toast('Add a name, such as 6 run.');return}setPlan(pPut(plan(),b,b.start),'');const el=$('[data-bl="'+b.id+'"]');el?.scrollIntoView({block:'nearest'})}else{const q=sheet?.k==='quick';if(q)hide();addTask(x,v);if(q)return}
+ if(k==='plan'){const b=parsePlan(x);if(!b.title){toast('Add a name, such as 6 run.');return}setPlan(pPut(plan(),b,b.start),'');const el=$('[data-bl="'+b.id+'"]'),pl=$('#plan');if(el&&pl){const r=el.getBoundingClientRect(),q=pl.getBoundingClientRect();pl.scrollTop+=r.top<q.top?r.top-q.top-8:r.bottom>q.bottom?r.bottom-q.bottom+8:0}}else{const q=sheet?.k==='quick';if(q)hide();addTask(x,v);if(q)return}
  $('[data-form="'+k+'"] input')?.focus()});
 /* ---------- keyboard shortcuts: only on wide screens, and only when you aren't typing ---------- */
 const KEYS=[['S','Stickies',()=>A.nav('stickies')],['T','Today',()=>A.nav('today')],['D','All to-dos',()=>A.nav('todos')],['E','Español',()=>stk('espanol')&&A.open('espanol')],['N','New sticky',()=>A.newsticky()],['A','Add a to-do',()=>A.quick()],['/','Search',()=>{if(open||ui.view!=='stickies')A.nav('stickies');$('#q').focus()}],['?','Show this list',()=>A.keys()]];
@@ -607,7 +616,7 @@ Cloud.listen({data:refresh,connect:Store.meet,status:s=>{const l=$('#syncLine');
  gaveUp:j=>toast(j.action==='create_event'?'The alert for “'+j.input.summary+'” wasn’t added.':/_file$/.test(j.action)?'One file change didn’t reach Drive.':'One alert on Google Calendar didn’t change.')});
 /* A phone's keyboard covers the page instead of resizing it, so the app shrinks to the part that still shows. */
 const VV=window.visualViewport,root=document.documentElement;let kbN='';
-function keyboard(){if(!VV)return;const t=document.activeElement,typing=t?.matches?.('input,textarea'),on=!wide()&&VV.scale<1.05&&root.clientHeight-VV.height>120&&(typing||root.classList.contains('kb')),n=on?Math.round(VV.offsetTop)+'|'+Math.round(VV.height):'';if(n===kbN)return;kbN=n;root.classList.toggle('kb',on);root.style.setProperty('--vt',on?Math.round(VV.offsetTop)+'px':'0px');root.style.setProperty('--vh',on?Math.round(VV.height)+'px':'100dvh');
+function keyboard(){if(!VV)return;const t=document.activeElement,typing=t?.matches?.('input,textarea'),on=!wide()&&VV.scale<1.05&&root.clientHeight-VV.height>120&&(typing||root.classList.contains('kb')&&t!==document.body),n=on?Math.round(VV.offsetTop)+'|'+Math.round(VV.height):'';if(n===kbN)return;kbN=n;root.classList.toggle('kb',on);root.style.setProperty('--vt',on?Math.round(VV.offsetTop)+'px':'0px');root.style.setProperty('--vh',on?Math.round(VV.height)+'px':'100dvh');
  if(on&&typing&&t.offsetHeight<160)requestAnimationFrame(()=>t.scrollIntoView({block:'nearest'}))}
 if(VV){VV.addEventListener('resize',keyboard);VV.addEventListener('scroll',keyboard);document.addEventListener('focusin',()=>setTimeout(keyboard,60));document.addEventListener('focusout',()=>setTimeout(keyboard,60))}
 let told=false;Store.onNoAlert(()=>told||(told=true)&&setTimeout(()=>toast('Saved without an alert. Connect Google in Settings to get alerts.'),50));
