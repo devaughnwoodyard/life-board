@@ -1,7 +1,8 @@
-// Opens Super App offline. Network first for the app's own files, so updates arrive when online.
+// Opens DW Planner offline. Network first for the app's own files, so updates arrive when online.
 // Raise the number when files change.
-const CACHE = 'superapp-1';
-const FILES = ['./', './app.js', './data.js', './parse.js', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png'];
+const CACHE = 'superapp-2';
+const FILES = ['./', './style.css', './app.js', './store.js', './data.js', './parse.js', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon.svg',
+  './fonts/inter-400.woff', './fonts/inter-700.woff', './fonts/manrope-400.woff', './fonts/manrope-700.woff'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('superapp-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
   // Registered without "?app" means Train's saved page answered at this address and registered us by accident: load the right page.

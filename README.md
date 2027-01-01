@@ -32,8 +32,8 @@ Optional Shortcut for Apple Health sleep, run by hand or by an automation:
 Without the Shortcut, the 5:30 number is a "first guess" from load, and the battery screen asks "How'd you sleep?" (Great / OK / Rough).
 
 
-## Super App
-Schedule, to-dos and notes in one place, in [`super-app/`](super-app/). Separate from Train: its own page, service worker, Apps Script and Google Sheet.
+## DW Planner (Super App)
+Day plan, stickies and to-dos in one place, in [`super-app/`](super-app/). Separate from Train: its own page, service worker, Apps Script and Google Sheet.
 
 - **Open:** https://devaughnwoodyard.github.io/life-board/super-app/
 - **Connect it to Google (once):** https://devaughnwoodyard.github.io/life-board/super-app/setup.html

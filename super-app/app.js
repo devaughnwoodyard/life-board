@@ -1,357 +1,553 @@
-{
-// ---------- helpers ----------
-const $ = id => document.getElementById(id);
-const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const p2 = n => String(n).padStart(2, '0');
-const ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const plus = (s, n) => { const d = day(s); d.setDate(d.getDate() + n); return ymd(d); };
-const today = () => ymd(new Date());
-const fmt = (s, o) => day(s).toLocaleDateString('en-US', o);
-const clock = t => { const [H, M] = t.split(':').map(Number); return `${H % 12 || 12}:${p2(M)} ${H < 12 ? 'AM' : 'PM'}`; };
-const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && ymd(day(s)) === s;
-const isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
-const https = u => typeof u === 'string' && u.startsWith('https://') ? u : '';
-const REPEATS = {none: 'Does not repeat', daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week', monthly: 'Every month'};
-const RRULE = {daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'FREQ=WEEKLY', monthly: 'FREQ=MONTHLY'};
-const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const relDay = s => { const t = today(); return s === t ? 'Today' : s === plus(t, 1) ? 'Tomorrow' : s === plus(t, -1) ? 'Yesterday' : fmt(s, {weekday: 'short', month: 'short', day: 'numeric'}); };
-
-// The next date a repeating to-do falls due: after both its own date and today.
-function nextDue(t) {
-  const want = t.monthDay || day(t.due).getDate(), now = today();
-  let d = t.due;
-  do {
-    if (t.repeat === 'weekly') d = plus(d, 7);
-    else if (t.repeat === 'monthly') { const x = day(d), last = new Date(x.getFullYear(), x.getMonth() + 2, 0).getDate(); d = ymd(new Date(x.getFullYear(), x.getMonth() + 1, Math.min(want, last))); }
-    else { d = plus(d, 1); if (t.repeat === 'weekdays') while ([0, 6].includes(day(d).getDay())) d = plus(d, 1); }
-  } while (d <= now);
-  return d;
+// DW Planner: what's on screen and what happens when you touch it. Saving is in store.js, talking to Google is in data.js.
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),clone=x=>structuredClone(x);
+let seq=0;const uid=p=>p+Date.now().toString(36)+(++seq).toString(36)+Math.random().toString(36).slice(2,6);
+const P={today:'<rect x="3" y="4.5" width="18" height="16" rx="4"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',stickies:'<rect x="3" y="3" width="12.5" height="12.5" rx="3.5"/><path d="M19 8.5a2.5 2.5 0 0 1 2 2.5v6a4 4 0 0 1-4 4h-6a2.5 2.5 0 0 1-2.4-2"/>',todos:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12.2 2.8 2.8L16.2 9"/>',gear:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',dots:'<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/>',left:'<path d="m14.5 5-7 7 7 7"/>',right:'<path d="m9.5 5 7 7-7 7"/>',search:'<circle cx="10.5" cy="10.5" r="6"/><path d="m15.5 15.5 4.5 4.5"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',photo:'<rect x="3" y="4.5" width="18" height="15" rx="4"/><circle cx="8.7" cy="10" r="1.7"/><path d="m4 17.5 5-4.5 3.4 3 3.6-4 5 4.7"/>',link:'<path d="M10 14.5 14.5 10M9 9.5 6.5 12a3.9 3.9 0 0 0 5.5 5.5L14.5 15M15 14.500l2.500-2.500A3.900 3.900 0 0 0 12 6.500L9.500 9"/>',text:'<path d="M5 6h14M5 11h14M5 16h8"/>',trash:'<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>',move:'<path d="M5 12h13M13 6.500l5.500 5.500-5.500 5.500"/>',table:'<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M3 9.500h18M3 14.700h18M12 9.500V20"/>',clip:'<path d="m19.500 11.500-7.300 7.300a4.700 4.700 0 0 1-6.700-6.700l7.600-7.600a3.200 3.200 0 0 1 4.500 4.500l-7.500 7.500a1.600 1.600 0 0 1-2.300-2.300l6.700-6.700"/>',file:'<path d="M13 3H8a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V9zM13 3v6h6"/>',tag:'<path d="M4 5.500v5.600a2 2 0 0 0 .6 1.400l7.200 7.200a2 2 0 0 0 2.800 0l5-5a2 2 0 0 0 0-2.800L12.400 4.600A2 2 0 0 0 11 4H5.500A1.500 1.500 0 0 0 4 5.500Z"/><path d="M8.300 8.300h.01" stroke-width="2.800"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m4.500 8 7.500 5.500L19.500 8"/>',broom:'<path d="M4 7h11M4 12h7M4 17h5M14 13l6 6M20 13l-6 6"/>',cloud:'<path d="M7.500 18.500a4.500 4.500 0 0 1-.4-9A5.500 5.500 0 0 1 17.600 11a3.800 3.800 0 0 1-.6 7.500z"/>',grip:'<circle cx="8" cy="5" r="1.900"/><circle cx="16" cy="5" r="1.900"/><circle cx="8" cy="12" r="1.900"/><circle cx="16" cy="12" r="1.900"/><circle cx="8" cy="19" r="1.900"/><circle cx="16" cy="19" r="1.900"/>',split:'<rect x="3" y="5" width="7.500" height="14" rx="2.500"/><rect x="13.500" y="5" width="7.500" height="14" rx="2.500"/>',size:'<path d="M9 4H4v5M15 20h5v-5M4 4l6.500 6.500M20 20l-6.500-6.500"/>',moon:'<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/>',undo:'<path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-3"/>'};
+const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+P[n]+'</svg>';
+/* DW logo, "Peaks", from design/dw-logo/final. Colors follow the light and dark themes. */
+const LOGO='<svg class="logo" viewBox="26 30 136 140" role="img" aria-label="DW"><path class="l2" d="M34 30 H92 A70 70 0 0 1 153.68 66.91 L117.97 127.26 L92.72 85.17 A5.5 5.5 0 0 0 83.28 85.17 L58.03 127.26 L26 73.13 V38 A8 8 0 0 1 34 30 Z"/><path class="l1" d="M26 94.73 L53.27 140.8 A5.5 5.5 0 0 0 62.72 140.83 L88 98.69 L113.28 140.83 A5.5 5.5 0 0 0 122.73 140.8 L158.96 79.59 A70 70 0 0 1 92 170 H34 A8 8 0 0 1 26 162 Z"/></svg>';
+/* ---------- dates ---------- */
+const fmtD=(s,o)=>new Date(s+'T12:00').toLocaleDateString('en-US',o);
+const clock=m=>{m=clamp(m,0,1440);const h=Math.floor(m/60)%24,n=m%60;return (h%12||12)+(n?':'+String(n).padStart(2,'0'):'')+(h>=12?' PM':' AM')};
+const range=(a,d)=>{const x=clock(a),y=clock(a+d);return (x.slice(-2)===y.slice(-2)?x.slice(0,-3):x)+' – '+y};
+const dur=n=>n<60?n+' min':n%60?Math.floor(n/60)+'h '+n%60+'m':n/60+'h';
+const hm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+const toHM=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const T=t=>({id:uid('b'),type:'text',text:t}),S=(...a)=>({id:uid('b'),type:'photos',photos:a}),L=to=>({id:uid('b'),type:'link',to}),TB=(cells,head=true)=>({id:uid('b'),type:'table',cells,head}),FL=(name,size,mime='')=>({id:uid('b'),type:'file',name,size,mime,tag:''});
+const grid=(c,r)=>Array.from({length:r},()=>Array(c).fill(''));
+const R=(blocks,o={})=>({id:uid('r'),rh:170,blocks,...o});
+let D=Store.D,ui={view:'today',scope:'all',splitD:50,splitM:58,splitS:68,dark:matchMedia('(prefers-color-scheme:dark)').matches,fs:1,color:'harbor',esFirst:false,...Cloud.read('ui',{}),view:'today'};
+const full=()=>toast('That didn’t save. This device’s browser storage is full or turned off.');
+function save(){Store.D=D;try{Store.save();const {view,...keep}=ui;Cloud.write('ui',keep)}catch{full()}}
+const saveSoon=()=>{Store.D=D;Store.soon()};
+/* ---------- state helpers ---------- */
+let open=null,q='',kind='all',due='All',day=TODAY,draft=null,mail=null,pend=[],sheet=null,view=null,toastS=null,toastT,planPrev=null,slot=null;
+const wide=()=>innerWidth>=820,app=()=>$('.app');
+const stk=id=>D.stickies.find(s=>s.id===id),tsk=id=>D.tasks.find(t=>t.id===id);
+const inS=s=>ui.scope==='all'||(s||'personal')===ui.scope;
+const vis=()=>D.stickies.filter(s=>inS(s.scope));
+const tasksOf=id=>D.tasks.filter(t=>t.s===id),openN=id=>tasksOf(id).filter(t=>!t.done).length;
+const tagOf=(b,s)=>b.tag||s.project||s.name;
+const COLORS=[['harbor','Harbor'],['clay','Clay'],['sage','Sage'],['fig','Fig']];
+/* A photo made on another device arrives from Drive after the page is drawn, so its picture is filled in later. */
+const Files=Cloud.Files,NOPIC='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#8883" d="M0 0h4v4H0z"/></svg>');
+const src=p=>{const u=Files.url(p.id);if(!u&&!Files.tried(p.id))Files.get(p.id).then(()=>$$('img[data-f="'+p.id+'"]').forEach(i=>{i.src=Files.url(p.id)}),()=>{});return (u||NOPIC)+'" data-f="'+p.id};
+const tagS=s=>'--tag:var(--c'+(s?.color??4)+')';
+const plan=()=>D.plans[day]||[],past=()=>day<TODAY,evs=()=>dayEvents(day).filter(e=>!e.allDay);
+const bTitle=b=>b.t&&tsk(b.t)?tsk(b.t).text:b.title,bDone=b=>b.t&&tsk(b.t)?tsk(b.t).done:b.done;
+const bScope=b=>b.t&&tsk(b.t)?stk(tsk(b.t).s)?.scope:b.scope;
+function findB(id){for(const s of D.stickies)for(const r of s.rows)for(const b of r.blocks)if(b.id===id)return {s,r,b,ri:s.rows.indexOf(r),bi:r.blocks.indexOf(b)}}
+function findP(id){for(const s of D.stickies)for(const r of s.rows)for(const b of r.blocks)if(b.type==='photos'){const i=b.photos.findIndex(p=>p.id===id);if(i>=0)return {s,r,b,i,p:b.photos[i]}}}
+function tidy(){for(const s of D.stickies){for(const r of s.rows){const n=r.blocks.length;r.blocks=r.blocks.filter(b=>b.type!=='photos'||b.photos.length);if(r.blocks.length!==n||r.split&&r.split.length!==r.blocks.length)delete r.split}s.rows=s.rows.filter(r=>r.blocks.length)}}
+const cardsOf=s=>s?.id==='espanol'?ES.cards()||[]:null;
+let undoSnap=null;
+function mutate(fn,msg){const snap=clone(D);if(fn()===false)return false;tidy();undoSnap=snap;save();render();if(msg)toast(msg,true);return true}
+function undo(){if(!undoSnap)return;D=undoSnap;undoSnap=null;toastS=null;if(open&&!stk(open))open=null;save();render()}
+function toast(m,u){toastS={m,u};clearTimeout(toastT);toastT=setTimeout(()=>{toastS=null;$('.toast')?.remove()},6000);drawToast()}
+function drawToast(){$('.toast')?.remove();if(toastS&&app())app().insertAdjacentHTML('beforeend','<div class="toast" role="status"><span>'+esc(toastS.m)+'</span>'+(toastS.u?'<button data-a="undo">Undo</button>':'')+'</div>')}
+/* ---------- pieces ---------- */
+const B=(a,inner,o={})=>'<button '+(o.c?'class="'+o.c+'" ':'')+'data-a="'+a+'"'+(o.v!=null?' data-v="'+esc(o.v)+'"':'')+(o.l?' aria-label="'+esc(o.l)+'" title="'+esc(o.l)+'"':'')+(o.x||'')+'>'+inner+'</button>';
+const ck=(t,on)=>B(t.start!=null?'pck':'ck',ic('check'),{v:t.id,c:'ck'+(on?' on':''),l:on?'Mark not done':'Mark done'});
+const REPEAT={'':'Does not repeat',daily:'Every day',weekdays:'Weekdays',weekly:'Every week',monthly:'Every month'};
+const SC=['all','personal','work'];
+const toggle=()=>'<div class="toggle" role="group" aria-label="Show" style="--at:'+SC.indexOf(ui.scope)+'"><i></i>'+['All','Personal','Work'].map((n,i)=>'<button data-scope="'+SC[i]+'" class="'+(ui.scope===SC[i]?'on':'')+'" aria-pressed="'+(ui.scope===SC[i])+'">'+n+'</button>').join('')+'</div>';
+function when(t){if(!t.date)return '';const n=t.date===TODAY?'Today':t.date===addD(TODAY,1)?'Tomorrow':fmtD(t.date,{weekday:'short',month:'short',day:'numeric'});return (t.date<TODAY&&!t.done?'Late, ':'')+n+(t.time?' '+clock(hm(t.time)):'')+(t.repeat?', '+REPEAT[t.repeat].toLowerCase():'')}
+function taskRow(t,o={}){const s=stk(t.s),w=when(t),onP=plan().some(b=>b.t===t.id);return '<div class="task'+(t.done?' done':'')+'" data-task="'+t.id+'" '+(o.drag?'data-drag="task" ':'')+'>'+ck(t,t.done)+'<div class="tb" role="button" tabindex="0" data-a="edit" data-v="'+t.id+'"><span>'+esc(t.text)+'</span>'+(w||o.src?'<div class="meta">'+(o.src?'<span class="o" style="'+tagS(s)+'"><i class="dot"></i>'+esc(s?.name)+'</span>':'')+(w?'<span class="'+(t.date<TODAY&&!t.done?'late':'')+'">'+esc(w)+'</span>':'')+'</div>':'')+'</div>'+(o.plan&&!past()?(onP?'<span class="onplan">On plan</span>':B('toplan',ic('plus'),{v:t.id,c:'ib',l:'Add to day plan'})):'')+'</div>'}
+const MIC=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+const addrow=(id,p,o='')=>'<form class="addrow" data-form="'+id+'" data-v="'+esc(o)+'">'+ic('plus')+'<input class="bare" name="x" autocomplete="off" enterkeyhint="done" placeholder="'+p+'" aria-label="'+p+'"><span class="hint"></span>'+(MIC?'<button type="button" class="ib mic" data-a="mic" aria-label="Speak" title="Speak">'+ic('mic')+'</button>':'')+'<button class="go">Add</button></form>';
+const gut=(k)=>'<div class="gut" data-gut="'+k+'" role="separator" tabindex="0" aria-label="Resize panes" aria-valuenow="'+Math.round(ui[k])+'" title="Drag to resize. Double-click to reset."></div>';
+/* ---------- today ---------- */
+const HP=()=>wide()?52:50,H0=300;
+/* Events that overlap share the width. */
+function lanes(ev){const a=[...ev].sort((x,y)=>x.start-y.start||y.duration-x.duration);let set=[],end=-1;const close=()=>{const n=Math.max(1,...set.map(e=>e.lane+1));set.forEach(e=>{e.of=n});set=[]};for(const e of a){if(e.start>=end){close();end=-1}const used=set.filter(x=>x.start+x.duration>e.start).map(x=>x.lane);e.lane=0;while(used.includes(e.lane))e.lane++;set.push(e);end=Math.max(end,e.start+e.duration)}close();return a}
+const laneS=e=>e.of>1?';--ln:'+e.lane+';--lo:'+e.of:'';
+function planHTML(){
+ const list=planPrev||plan(),ev=lanes(evs()),st=Math.min(H0,...[...list,...ev].map(b=>Math.floor(b.start/60)*60)),hrs=(1440-st)/60,pos=(a,d)=>'--o:'+(a-st)/60+';--l:'+d/60;let h='';
+ for(let i=0;i<=hrs;i++)h+='<div class="hr" style="--o:'+i+'"><span>'+(st/60+i===24?'12 AM':clock(st+i*60))+'</span></div>';
+ const hit=(a,b)=>a.start<b.start+b.duration&&a.start+a.duration>b.start;
+ for(const e of ev){if(!inS(e.scope)){h+='<div class="bl busy'+(e.of>1?' lane':'')+'" style="'+pos(e.start,e.duration)+laneS(e)+'"><span class="tm">Busy, '+range(e.start,e.duration)+'</span></div>';continue}
+  h+='<div class="bl ev'+(e.duration<=30?' sm':'')+(list.some(b=>hit(b,e))?' under':'')+(e.of>1?' lane':'')+'" role="button" tabindex="0" data-a="event" data-v="'+esc(e.id)+'" style="'+pos(e.start,e.duration)+laneS(e)+'"><b>'+esc(e.title)+'</b><span class="tm">'+range(e.start,e.duration)+'</span></div>'}
+ for(const b of list){if(!inS(bScope(b))){h+='<div class="bl busy" style="'+pos(b.start,b.duration)+'"><span class="tm">Busy, '+range(b.start,b.duration)+'</span></div>';continue}
+  const dn=bDone(b),s=b.t&&stk(tsk(b.t)?.s);h+='<div class="bl'+(b.duration<=30?' sm':'')+(dn?' done':'')+(ev.some(e=>hit(b,e))?' over':'')+(drag?.id===b.id&&drag.live?' moving':'')+'" data-bl="'+b.id+'" '+(past()?'':'data-drag="plan" ')+'tabindex="0" role="button" aria-label="'+esc(bTitle(b)+', '+range(b.start,b.duration))+'" style="'+pos(b.start,b.duration)+(s?';'+tagS(s):'')+'">'+(past()?'':ck(b,dn))+'<b>'+esc(bTitle(b))+'</b><span class="tm">'+range(b.start,b.duration)+'</span>'+(past()?'':'<i class="hnd" data-size="'+b.id+'"></i>')+'</div>'}
+ if(slot!=null)h+='<div class="slot" style="--o:'+(slot-st)/60+'">'+clock(slot)+'</div>';
+ if(day===TODAY){const n=new Date(),m=n.getHours()*60+n.getMinutes();if(m>st)h+='<div class="now" style="--o:'+(m-st)/60+'"></div>'}
+ return '<div class="tl'+(drag?.live&&(drag.kind==='plan'||drag.kind==='size'||slot!=null)?' active':'')+'" data-st="'+st+'" style="--hp:'+HP()+';--hours:'+hrs+'">'+h+'</div>'}
+function groups(list){const g=[['Late',[]],['Today',[]],['Next 7 days',[]],['Later',[]],['No date',[]]],n=addD(TODAY,7);for(const t of list)g[!t.date?4:t.date<TODAY?0:t.date===TODAY?1:t.date<=n?2:3][1].push(t);g.forEach(x=>x[1].sort((a,b)=>((a.date||'')+(a.time||'99')).localeCompare((b.date||'')+(b.time||'99'))));return g}
+const gh=(n,c)=>'<div class="gh '+(n==='Late'?'late':'')+'">'+n+' <small>'+c+'</small></div>';
+function today(){
+ const L=D.tasks.filter(t=>!t.done&&inS(stk(t.s)?.scope)),g=groups(L),ad=dayEvents(day).filter(e=>e.allDay&&inS(e.scope)),two=[g[0],g[1],['Everything else',[...g[2][1],...g[3][1],...g[4][1]]]],k=wide()?'splitD':'splitM';
+ return '<div class="panes split" style="--split:'+ui[k]+'"><section class="pane a" aria-label="Day plan"><div class="phead"><h2>'+(day===TODAY?'Day plan':fmtD(day,{weekday:'long'}))+'</h2><span class="m">'+(past()?'Archived':fmtD(day,{month:'short',day:'numeric'}))+'</span><span class="sp"></span>'+(day!==TODAY?B('day','Today',{v:0,c:'chip on'}):'')+(plan().length&&!past()?B('clearplan',ic('broom'),{c:'ib',l:'Clear this day’s plan'}):'')+B('day',ic('left'),{v:-1,c:'ib',l:'Previous day'})+B('day',ic('right'),{v:1,c:'ib',l:'Next day'})+'</div>'+(ad.length||calNote()?'<div class="allday">'+ad.map(e=>B('event',esc(e.title),{v:e.id,c:'adc'})).join('')+calNote()+'</div>':'')+'<div class="scroll" id="plan">'+planHTML()+'</div>'+(past()?'':addrow('plan','6 run, or laundry 30 min'))+'</section>'+gut(k)+'<section class="pane b" aria-label="To-dos"><div class="phead"><h2>To-dos</h2><span class="m">'+L.length+' open'+(wide()?', drag one onto the plan':', hold one to drag it up')+'</span><span class="sp"></span>'+B('quick',ic('plus'),{c:'ib raised',l:'New to-do'})+'</div><div class="scroll" id="tray"><div class="stack">'+two.filter(x=>x[1].length).map(([n,r])=>gh(n,r.length)+r.map(t=>taskRow(t,{src:1,plan:1,drag:!past()&&!plan().some(b=>b.t===t.id)})).join('')).join('')+(L.length?'':'<p class="empty">Nothing open. Press + to add a to-do.</p>')+'</div></div></section></div>'}
+/* ---------- board ---------- */
+const blocks=s=>s.rows.flatMap(r=>r.blocks);
+const cols=()=>{const w=($('.content')?.clientWidth||innerWidth)-(wide()?48:28);return wide()?clamp(Math.floor((w+14)/244),2,6):2};
+const UNIT=()=>wide()?112:104,GAP=()=>wide()?14:11;
+function card(s){
+ const m=x=>!q||x.toLowerCase().includes(q.toLowerCase()),nameHit=q&&m(s.name);
+ const ts=kind==='all'||kind==='todos'?tasksOf(s.id).filter(t=>(q?1:!t.done)&&(nameHit||m(t.text))):[],bl=blocks(s);
+ const tx=kind==='all'||kind==='notes'?bl.filter(b=>b.type==='text'&&b.text.trim()&&(nameHit||m(b.text))):[];
+ const tb=kind==='all'||kind==='notes'?bl.filter(b=>b.type==='table'&&(nameHit||m(b.cells.flat().join(' ')))):[],fl=kind==='all'||kind==='files'?bl.filter(b=>b.type==='file'&&(nameHit||m(b.name))):[];
+ const ps=kind==='all'||kind==='photos'?bl.filter(b=>b.type==='photos').flatMap(b=>b.photos).filter(p=>nameHit||m(p.name)):[];
+ if((q||kind!=='all')&&!ts.length&&!tx.length&&!tb.length&&!fl.length&&!ps.length&&!nameHit&&!(q&&cardsOf(s)?.some(c=>m(c.es+' '+c.en))))return '';
+ const dk=(kind==='all'&&(!q||nameHit)||q&&(cardsOf(s)||[]).some(c=>m(c.es+' '+c.en)))&&cardsOf(s);
+ const w=Math.min(s.w,cols()),h=s.h,max=clamp(w*(wide()?3:2)+(w>1?0:0),2,6),show=h<2?[]:ps.slice(0,ps.length>max?max-1:max),more=ps.length-show.length;
+ return '<article class="card'+(h>=3&&w>1?' big':'')+(!ts.length&&!tx.length&&!tb.length&&!fl.length?' only':'')+'" data-card="'+s.id+'" data-drag="card" style="'+tagS(s)+';--w:'+w+';--h:'+h+'"><div class="chead"><button class="sname" data-a="open" data-v="'+s.id+'">'+esc(s.name)+'</button><span class="cnt">'+(cardsOf(s)?dueC(s).length?dueC(s).length+' due':'':openN(s.id)?openN(s.id)+' open':'')+'</span>'+B('smenu',ic('dots'),{v:s.id,c:'ib cm',l:s.name+' options'})+'</div>'+(ts.length||tx.length||tb.length||fl.length||!show.length?'<div class="cbody">'+(dk?[...cardsOf(s)].reverse().filter(c=>nameHit||!q||m(c.es+' '+c.en)).slice(0,6).map(c=>'<div class="cl fcl"><span lang="es">'+esc(c.es)+'</span></div>').join('')+(cardsOf(s).length?'':'<div class="cl note"><span>'+esc(esNote()||'No cards in the Sheet yet.')+'</span></div>'):'')+ts.map(t=>'<div class="cl">'+ck(t,t.done)+'<span>'+esc(t.text)+'</span></div>').join('')+tx.map(b=>'<div class="cl note"><span>'+esc(b.text)+'</span></div>').join('')+tb.map(b=>'<table class="mini"><tbody>'+b.cells.slice(0,4).map(r=>'<tr>'+r.slice(0,3).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('')+fl.map(b=>'<div class="cl fil">'+ic('file')+'<span>'+esc(b.name)+'</span></div>').join('')+(!dk&&!ts.length&&!tx.length&&!tb.length&&!fl.length&&h>1?'<div class="cl note">Nothing here yet</div>':'')+'</div>':'')+(show.length?'<div class="cpics">'+show.map(p=>pic(p)).join('')+(more?B('photo','<img alt="" src="'+src(ps[show.length])+'"><span class="more">+'+more+'</span>',{v:ps[show.length].id,c:'ph',l:more+' more photos'}):'')+'</div>':'')+(dk&&h>1?'<div class="cr">'+revBtn(s)+'</div>':'')+'<i class="rz" data-rz="'+s.id+'" title="Drag to resize"></i></article>'}
+const pic=(p,x='')=>B('photo','<img alt="" draggable="false" src="'+src(p)+'">'+x,{v:p.id,c:'ph',l:p.name||'Photo'});
+function board(){
+ const cs=vis().map(card).join('');
+ return '<div class="filters"><label class="search">'+ic('search')+'<input class="bare" id="q" type="search" placeholder="Search stickies" value="'+esc(q)+'" aria-label="Search stickies"></label><div class="chips" role="group" aria-label="Show on stickies">'+[['all','Everything'],['todos','To-dos'],['notes','Notes'],['photos','Photos'],['files','Files']].map(([k,n])=>B('kind',n,{v:k,c:'chip'+(kind===k?' on':''),x:' aria-pressed="'+(kind===k)+'"'})).join('')+'</div></div><div class="board" style="--cols:'+cols()+';--unit:'+UNIT()+'px"><div class="cells"></div>'+cs+(q||kind!=='all'?(cs?'':'<p class="empty">Nothing matches.</p>'):(wide()?'':B('newsticky',ic('plus')+'New sticky',{c:'newcard'})))+'</div>'}
+/* ---------- to-dos ---------- */
+function todos(){
+ const all=D.tasks.filter(t=>inS(stk(t.s)?.scope)&&(!q||(t.text+' '+stk(t.s)?.name).toLowerCase().includes(q.toLowerCase()))),g=groups(all.filter(t=>!t.done)),dn=all.filter(t=>t.done),gs=[...g,['Done',dn]];
+ const show=due==='All'?g:gs.filter(x=>x[0]===due);
+ return '<div class="todolist"><div class="filters tf"><label class="search">'+ic('search')+'<input class="bare" id="q" type="search" placeholder="Search to-dos" value="'+esc(q)+'" aria-label="Search to-dos"></label><div class="chips">'+[['All',all.length-dn.length],...gs.map(x=>[x[0],x[1].length])].filter(x=>x[1]||x[0]==='All').map(([n,c])=>B('due',n+' <small>'+c+'</small>',{v:n,c:'chip'+(due===n?' on':'')+(n==='Late'?' late':'')})).join('')+'</div></div><div class="taskadd">'+addrow('task','Call the dentist Friday at 9')+B('mail',ic('mail')+'<span>From Gmail</span>',{c:'pill',l:'Make a to-do from an email'})+'</div><div class="stack">'+show.filter(x=>x[1].length).map(([n,r])=>gh(n,r.length)+'<div class="sheetcard">'+(n==='Done'?r.sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)).slice(0,200):r).map(t=>taskRow(t,{src:1})).join('')+'</div>').join('')+'</div>'+(show.some(x=>x[1].length)?'':'<p class="empty">Nothing here.</p>')+'</div>'}
+/* ---------- one sticky ---------- */
+const grip=(l)=>'<button class="grip" data-grip data-drag="block" aria-label="'+l+'" title="Drag to move. Click for options.">'+ic('grip')+'</button>';
+const kb=n=>n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
+function tableHTML(b){const n=b.cells[0].length;return '<div class="blk tb" data-b="'+b.id+'">'+grip('Move this table')+'<div class="tw"><table'+(b.head?' class="hd"':'')+' style="min-width:'+n*76+'px"><tbody>'+b.cells.map((row,y)=>'<tr>'+row.map((c,x)=>'<td><textarea rows="1" class="bare" data-c="'+b.id+'|'+y+'|'+x+'" aria-label="Row '+(y+1)+', column '+(x+1)+'">'+esc(c)+'</textarea></td>').join('')+'</tr>').join('')+'</tbody></table></div>'+B('addrow',ic('plus'),{v:b.id,c:'tadd r',l:'Add a row'})+B('addcol',ic('plus'),{v:b.id,c:'tadd c',l:'Add a column'})+'</div>'}
+function fileHTML(b){const s=findB(b.id).s;return '<div class="blk fl" data-b="'+b.id+'">'+grip('Move this file')+'<div class="file">'+B('openfile',ic('file')+'<span class="fn"><b>'+esc(b.name)+'</b><small>'+kb(b.size)+'</small></span>',{v:b.id,c:'fo'})+B('ftag',ic('tag')+'<span>'+esc(tagOf(b,s))+'</span>',{v:b.id,c:'ftag',l:'Project tag: '+tagOf(b,s)})+'</div></div>'}
+function blockHTML(b){
+ if(b.type==='deck')return deckHTML(b,findB(b.id).s);if(b.type==='table')return tableHTML(b);if(b.type==='file')return fileHTML(b);
+ if(b.type==='text')return '<div class="blk text" data-b="'+b.id+'">'+grip('Move this text')+'<textarea rows="1" data-t="'+b.id+'" aria-label="Note" placeholder="Write something">'+esc(b.text)+'</textarea></div>';
+ if(b.type==='link'){const s=stk(b.to);return '<div class="blk lk" data-b="'+b.id+'">'+grip('Move this link')+(s?B('open','<span><span class="sname">'+esc(s.name)+'</span><small>'+openN(s.id)+' open</small></span>'+ic('right'),{v:s.id,c:'link',x:' style="'+tagS(s)+'"'}):'<p class="empty">That sticky was deleted.</p>')+'</div>'}
+ const n=b.photos.length;return '<div class="blk pics" data-b="'+b.id+'">'+grip(n>1?'Move this set of '+n+' photos':'Move this photo')+'<div class="set" style="--pc:'+Math.ceil(Math.sqrt(n))+'">'+b.photos.map(p=>'<div class="ph" role="button" tabindex="0" data-a="photo" data-v="'+p.id+'" data-p="'+p.id+'" data-drag="photo" aria-label="'+esc(p.name||'Photo')+'" style="--ar:'+p.ar+'"><img alt="" draggable="false" src="'+src(p)+'">'+(n>1?'<span class="pg" title="Drag just this photo">'+ic('grip')+'</span>':'')+'</div>').join('')+'</div></div>'}
+const RK=()=>wide()?1:.66;const splitOf=r=>r.split||r.blocks.map(()=>100/r.blocks.length);
+function rowHTML(r){const m=r.blocks.length>1,sp=splitOf(r),hasP=r.blocks.some(b=>b.type==='photos');let acc=0;
+ return '<div class="row'+(m?' multi':'')+'" data-r="'+r.id+'" style="--rh:'+(m&&!hasP?40:Math.round(r.rh*RK()))+';grid-template-columns:'+(m?sp.map(x=>'minmax(0,'+x+'fr)').join(' '):'minmax(0,1fr)')+'">'+r.blocks.map(blockHTML).join('')+(m?sp.slice(0,-1).map((x,i)=>{acc+=x;return '<i class="csz" data-csz="'+r.id+'|'+i+'" style="left:calc('+acc+'% + '+((acc/100-.5)*0)+'px)" title="Drag to change widths"></i>'}).join(''):'')+(hasP?'<i class="vsz" data-vsz="'+r.id+'" title="Drag to change height"></i>':'')+'</div>'}
+const flow=s=>'<div class="flow" data-flow="'+s.id+'">'+s.rows.map(rowHTML).join('')+'<button class="tail'+(s.rows.length?'':' show')+'" data-a="tail"><span>'+(s.rows.length?'Keep writing':'Start writing. Drop photos or files anywhere.')+'</span></button></div>';
+function stickyTasks(s){const t=tasksOf(s.id);return [...t.filter(x=>!x.done),...t.filter(x=>x.done)].map(x=>taskRow(x)).join('')}
+function page(s){
+ if(!wide())return '<div class="stpage" style="'+tagS(s)+'"><section class="todos" aria-label="To-dos">'+stickyTasks(s)+addrow('task','Add a to-do',s.id)+'</section>'+flow(s)+'</div>';
+ return '<div class="panes" style="--split:'+ui.splitS+';'+tagS(s)+'"><section class="pane a" aria-label="Notes"><div class="scroll" style="padding-top:16px">'+flow(s)+'</div></section>'+gut('splitS')+'<section class="pane b wash" aria-label="To-dos"><div class="phead"><h2>To-dos</h2><span class="m">'+openN(s.id)+' open</span></div><div class="scroll"><div class="stack">'+(stickyTasks(s)||'<p class="empty" style="padding-left:10px">No to-dos yet.</p>')+'</div></div>'+addrow('task','Add a to-do',s.id)+'</section></div>'}
+const cwBtns=t=>COLORS.map(([k,n])=>B('color2','<i></i><i></i><i></i>'+(t?'<span>'+n+'</span>':''),{v:k,c:'cwb cw-'+k+(ui.color===k?' on':''),l:n+' colors'})).join('');
+/* ---------- shell ---------- */
+const NAV=[['today','Today'],['stickies','Stickies'],['todos','To-dos']],MNAV=NAV;
+function render(){
+ const sc=$$('.scroll,.content').map(e=>e.scrollTop),same=app()?.dataset.k===ui.view+open,act=document.activeElement?.dataset?.t,cell=document.activeElement?.dataset?.c,pos=document.activeElement?.selectionStart;
+ const w=wide(),s=open&&stk(open),n=D.tasks.filter(t=>!t.done&&inS(stk(t.s)?.scope)).length;if(open&&!s)open=null;
+ const body=s?page(s):ui.view==='today'?today():ui.view==='stickies'?board():todos(),fixed=ui.view==='today'&&!s||s&&w;
+ const title=ui.view==='today'?(day===TODAY?'Today':fmtD(day,{weekday:'long'})):ui.view==='stickies'?'Stickies':'To-dos',sub=ui.view==='today'?fmtD(day,{weekday:'long',month:'long',day:'numeric'}):'';
+ const nameI='<input class="title" id="sname" value="'+(s?esc(s.name):'')+'" aria-label="Sticky name" maxlength="30">';
+ const head=w?'<header class="top"><div class="l">'+(s?B('back',ic('left'),{c:'ib raised',l:'Back to stickies'})+nameI:'<div style="min-width:0"><h1>'+title+'</h1>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>')+'</div>'+toggle()+'<div class="r">'+(s?B('addtable',ic('table')+'<span class="lbl">Table</span>',{c:'pill',l:'Add a table'})+B('addphoto',ic('clip')+'<span class="lbl">Attach</span>',{c:'pill',l:'Attach photos or files'})+B('addlink',ic('link')+'<span class="lbl">Link</span>',{c:'pill',l:'Link another sticky'})+B('smenu',ic('dots'),{v:s.id,c:'ib raised',l:'Sticky options'}):ui.view==='stickies'?B('newsticky',ic('plus')+'<span class="lbl">New sticky</span>',{c:'pill',l:'New sticky'}):'')+'</div></header>'
+ :s?'<header class="top st">'+B('back',ic('left'),{c:'ib raised',l:'Back to stickies'})+nameI+B('smenu',ic('dots'),{v:s.id,c:'ib',l:'Sticky options'})+'</header>':'<header class="top">'+LOGO+'<div class="mid">'+toggle()+'</div>'+B('settings',ic('gear'),{c:'ib',l:'Settings'})+'</header>';
+ const side=w?'<aside class="sidebar"><div class="brand">'+LOGO+'</div>'+NAV.map(([k,l])=>B('nav',ic(k)+'<span class="t">'+l+'</span>'+(k==='todos'?'<span class="n">'+n+'</span>':''),{v:k,c:'navb'+(ui.view===k&&!s?' on':'')})).join('')+'<div class="sideh">My stickies'+B('newsticky',ic('plus'),{c:'ib',l:'New sticky'})+'</div><div class="sidelist">'+vis().map(x=>'<button class="navb'+(open===x.id?' cur':'')+'" data-a="open" data-v="'+x.id+'" data-side="'+x.id+'" style="'+tagS(x)+'"><i class="dot"></i><span class="t">'+esc(x.name)+'</span><span class="n">'+(openN(x.id)||'')+'</span></button>').join('')+'</div>'+'<div class="cws" role="group" aria-label="Colors">'+cwBtns()+'</div>'+B('settings',ic('gear')+'<span class="t">Settings</span>',{c:'navb'})+'</aside>':'';
+ const foot=w?'':s?'<div class="tools">'+B('tail',ic('text')+'Text')+B('addtable',ic('table')+'Table')+B('addphoto',ic('clip')+'Attach')+B('addlink',ic('link')+'Link')+'</div>':'<nav class="tabs">'+MNAV.map(([k,l])=>B('nav',ic(k)+l,{v:k,c:ui.view===k?'on':''})).join('')+'</nav>';
+ if(document.querySelector('meta[name=theme-color]'))setTimeout(()=>{const a=app();if(a)$('meta[name=theme-color]').content=getComputedStyle(a).getPropertyValue(wide()?'--side':'--bg').trim()});
+ $('#root').innerHTML=(document.documentElement.style.colorScheme=ui.dark?'dark':'light','')+'<div class="app'+(ui.dark?' dark':'')+' cw-'+ui.color+'" data-k="'+ui.view+open+'" style="--fs:'+ui.fs+'">'+side+'<main class="main">'+head+notice()+'<div class="content'+(fixed?' fixed':'')+'">'+body+'</div>'+foot+'</main></div>';
+ document.body.style.background=getComputedStyle(app()).backgroundColor;
+ fit();if(same)$$('.scroll,.content').forEach((e,i)=>e.scrollTop=sc[i]||0);else if(ui.view==='today'&&!s)homePlan();
+ if(ui.view==='stickies'&&!s){const b=$('.board');if(b&&b.style.getPropertyValue('--cols')!=cols()){b.style.setProperty('--cols',cols())}}
+ if(act&&same){const e=$('[data-t="'+act+'"]');if(e){e.focus({preventScroll:true});e.setSelectionRange(pos,pos)}}
+ if(cell&&same)$('[data-c="'+cell+'"]')?.focus({preventScroll:true});
+ if(sheet)drawSheet();if(view)drawView();if(rev)drawRev();drawToast();
 }
-
-// ---------- state ----------
-const S = {view: 'today', day: today(), todos: {}, notes: {}, settings: {hide: [], joint: '', people: ''}, folder: '', q: '', drafts: [], edit: null, note: null, showDone: false,
-  calState: 'off', cals: [], events: {}, sync: 'off', mail: null, mailQ: ''};
-
-// ---------- saving ----------
-const put = (col, id, data) => {
-  try { Cloud.put(col + '/' + id, data); return Promise.resolve(true); }
-  catch { toast('That didn’t save. This device’s browser storage is full or turned off.'); return Promise.resolve(false); }
+function homePlan(){const p=$('#plan');if(!p)return;const f=plan().find(b=>!bDone(b)),st=+$('.tl').dataset.st;p.scrollTop=f&&day===TODAY?(f.start-st)/60*HP()-(wide()?HP()*2.2:4):HP()*.8}
+const fit1=e=>{e.style.height='auto';e.style.height=e.scrollHeight+'px'};
+const fit=()=>$$('textarea[data-t],textarea[data-c]').forEach(fit1);
+/* ---------- reading what you typed or said: dates, times and repeats come from parse.js ---------- */
+const people=()=>(Store.settings.people||'').split(',');
+function interpret(raw,s,now=new Date()){
+ let t=raw.trim(),to=s||'';
+ if(!s)for(const x of [...D.stickies].sort((a,b)=>b.name.length-a.name.length)){const m=t.match(new RegExp('^(.*\\S)\\s+(?:in|on|for|to|under|#)\\s*(?:the |my )?'+x.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?: sticky| list)?[.!]?$','is'));if(m){to=x.id;t=m[1].replace(/^(?:add|put)\s+/i,'');break}}
+ const items=parse(t,{now,folders:D.stickies.map(x=>x.name),people:people()}).items;for(const i of items){if(i.folder)to||=D.stickies.find(x=>x.name===i.folder)?.id||''}
+ return {items,s:to}}
+/* One to-do, whatever the words look like. Used inside a sticky, where a dinner is a to-do and not a calendar event. */
+function parseTask(raw,s){const r=interpret(raw,s),x=r.items[0];if(r.items.length!==1||!x||!['todo','event'].includes(x.type))return {text:raw.trim(),date:'',time:'',repeat:'',s:r.s};return {text:x.title,date:x.due||x.date||'',time:x.time||x.start||'',repeat:x.repeat&&x.repeat!=='none'?x.repeat:'',s:r.s}}
+function dest(s){return s||(stk('inbox')&&inS(stk('inbox').scope)?'inbox':vis()[0]?.id||D.stickies[0]?.id)}
+/* The next date a repeating to-do falls due: after both its own date and today. */
+function nextDate(t){const want=t.monthDay||+t.date.slice(8);let d=t.date;do{if(t.repeat==='weekly')d=addD(d,7);else if(t.repeat==='monthly'){const [y,m]=d.split('-').map(Number),last=new Date(y,m+1,0).getDate();d=iso(new Date(y,m,Math.min(want,last)))}else{d=addD(d,1);if(t.repeat==='weekdays')while([0,6].includes(new Date(d+'T12:00').getDay()))d=addD(d,1)}}while(d<=TODAY);return d}
+const newTask=o=>({id:uid('t'),s:dest(''),text:'',date:'',time:'',repeat:'',details:'',done:false,doneAt:null,createdAt:Date.now(),monthDay:null,source:null,...o});
+function addTask(raw,s){if(!raw.trim())return;
+ const r=s?{s,items:[{type:'todo',...(x=>({title:x.text,due:x.date,time:x.time,repeat:x.repeat}))(parseTask(raw,s))}]}:interpret(raw,''),ev=[],put=[];
+ const show=r.items.find(i=>i.type==='show');if(show){A.nav(show.view==='todo'?'todos':show.view==='notes'?'stickies':'today');return}
+ for(const x of r.items){if(x.type==='event'&&Cloud.link())ev.push(x);else put.push(x)}
+ if(put.length){let last;mutate(()=>{for(const x of put){
+  if(x.type==='note'){const name=x.list&&x.title.replace(/ list$/i,'');let st=name?D.stickies.find(k=>[x.title,name].some(n=>n.toLowerCase()===k.name.toLowerCase())):stk(dest(r.s));if(!st){st=blank(name);D.stickies.push(st)}last=st;
+   if(x.list)x.list.forEach(t=>D.tasks.push(newTask({text:t,s:st.id})));else st.rows.push(R([T([x.title,x.body].filter(Boolean).join('\n'))]));continue}
+  const t=newTask({text:x.title,date:x.due||x.date||'',time:x.time||x.start||'',repeat:x.repeat&&x.repeat!=='none'?x.repeat:'',s:dest(r.s)});last=stk(t.s);D.tasks.push(t);last.said=t.date?', '+when(t):''}},'');
+  const said=last?.said||'';delete last?.said;toast(put.length>1?put.length+' things added':(put[0].type==='note'&&!put[0].list?'Note added to ':'Added to ')+last.name+said,true)}
+ pend=ev;nextEvent();return true}
+const blank=(name,scope)=>({id:uid('s'),name:name.slice(0,30),color:D.stickies.length%6,w:1,h:2,rows:[],scope:scope||(ui.scope==='work'?'work':'personal'),project:'',createdAt:Date.now()});
+/* An event goes to Google Calendar, so it is shown first and saved only when you say so. */
+function nextEvent(){const x=pend.shift();if(!x)return;draft={title:x.title,date:x.date,start:x.start||'',end:x.end||'',cal:x.joint&&Store.settings.joint||'',noJoint:x.joint&&!Store.settings.joint};show('newevent')}
+function parsePlan(raw){
+ let t=raw.trim(),start=null,d=60,m;if(!t)return;
+ if(m=t.match(/\s(?:for )?(\d+(?:\.\d+)?)\s?(m|min|mins|minutes|h|hr|hrs|hour|hours)$/i)){d=clamp(Math.round(m[1]*(m[2][0].toLowerCase()==='h'?60:1)/15)*15,15,480);t=t.slice(0,m.index)}
+ if(m=t.match(/^(\d{1,2})(?::(\d\d))?\s?(am|pm)?\s+(?=\S)/i)||t.match(/\sat (\d{1,2})(?::(\d\d))?\s?(am|pm)?$/i)){let h=+m[1];const p=m[3]?.toLowerCase();if(h<24){if(p==='pm'&&h<12)h+=12;else if(p==='am'&&h===12)h=0;else if(!p&&h>0&&h<5)h+=12;start=h*60+ +(m[2]||0);t=t.replace(m[0],'')}}
+ const l=plan();if(start==null){const n=new Date();start=l.length?Math.max(...l.map(b=>b.start+b.duration)):day===TODAY?(n.getHours()+1)*60:480}
+ return {id:uid('k'),title:t.trim(),start:Math.round(start/15)*15,duration:d,done:false,scope:ui.scope==='work'?'work':'personal'}}
+/* ---------- plan maths ---------- */
+const skip=(s,d)=>{for(let i=0;i<60;i++){const e=evs().find(e=>!e.free&&s<e.start+e.duration&&s+d>e.start);if(!e)break;s=e.start+e.duration}return s};
+const cas=(a,i)=>{for(i++;i<a.length;i++)a[i].start=skip(Math.max(a[i].start,a[i-1].start+a[i-1].duration),a[i].duration);return a};
+const srt=a=>clone(a).sort((x,y)=>x.start-y.start);
+function pSize(base,id,d){const a=srt(base),i=a.findIndex(b=>b.id===id);a[i].duration=clamp(Math.round(d/15)*15,15,Math.min(480,1440-a[i].start));return cas(a,i)}
+function pPut(base,b,m){const a=srt(base).filter(x=>x.id!==b.id);m=clamp(Math.round(m/15)*15,0,1425);let i=a.findIndex(x=>m<x.start+x.duration/2);if(i<0)i=a.length;b={...b,start:skip(Math.max(m,i?a[i-1].start+a[i-1].duration:0),b.duration)};a.splice(i,0,b);return cas(a,i)}
+const okP=a=>a.every(b=>b.start+b.duration<=1440);
+function setPlan(a,msg){if(!okP(a)){render();toast('That runs past midnight.');return}mutate(()=>{D.plans[day]=a},msg)}
+/* ---------- sheets ---------- */
+const act=(a,i,t,v,c='')=>B(a,ic(i)+t,{v,c:'act '+c});
+const opt=(cur,list=D.stickies)=>list.map(s=>'<option value="'+s.id+'" '+(s.id===cur?'selected':'')+'>'+esc(s.name)+'</option>').join('');
+function show(k,v,x={}){sheet={k,v,...x};drawSheet()}
+function hide(){sheet=draft=null;$('.shade')?.remove()}
+function drawSheet(){
+ $('.shade')?.remove();const {k,v}=sheet;let t='',h='';
+ if(k==='task'){const x=draft||tsk(v);if(!x)return hide();t=draft?'New to-do':'To-do';h='<label for="f1">What</label><textarea class="fld" id="f1" rows="2">'+esc(x.text)+'</textarea><div class="two"><div><label for="f2">Date</label><input class="fld" type="date" id="f2" value="'+x.date+'"></div><div><label for="f3">Time</label><input class="fld" type="time" id="f3" value="'+x.time+'"></div></div><div class="seg" style="margin-top:10px">'+[['Today',TODAY],['Tomorrow',addD(TODAY,1)],['Next week',addD(TODAY,7)],['No date','']].map(([n,d])=>B('setdate',n,{v:d,c:x.date===d?'on':''})).join('')+'</div><div class="two"><div><label for="f4">Sticky</label><select class="fld" id="f4">'+opt(x.s)+'</select></div><div><label for="f5">Repeat</label><select class="fld" id="f5">'+Object.entries(REPEAT).map(([a,b])=>'<option value="'+a+'"'+(a===(x.repeat||'')?' selected':'')+'>'+b+'</option>').join('')+'</select></div></div><label for="f6">Details</label><textarea class="fld" id="f6" rows="2">'+esc(x.details)+'</textarea>'+(/^https:/.test(x.source?.url)?'<p class="note"><a href="'+esc(x.source.url)+'" target="_blank" rel="noopener">Open the email</a></p>':'')+(Cloud.link()?'<p class="note">With a time, Google Calendar also alerts you.</p>':'')+'<div class="foot">'+(draft?B('hide','Cancel',{c:'pill'}):B('deltask','Delete',{v,c:'pill'}))+B('savetask','Save',{v,c:'pill pri'})+'</div>'}
+ if(k==='plan'){const b=plan().find(b=>b.id===v);if(!b)return hide();t=bTitle(b);h='<label for="f1">Starts</label><input class="fld" type="time" step="900" id="f1" value="'+toHM(b.start)+'"><label>Length</label><div class="seg">'+[30,60,120,180].map(n=>B('plen',dur(n),{v:n,c:b.duration===n?'on':''})).join('')+'</div><div class="foot">'+B('prem','Take off plan',{v,c:'pill'})+B('psave','Done',{v,c:'pill pri'})+'</div>'}
+ if(k==='event'){const e=dayEvents(day).find(e=>e.id===v);if(!e)return hide();t=e.title;h='<p>'+(e.allDay?'All day':range(e.start,e.duration))+'</p><p style="color:var(--muted)">'+esc(e.cal)+'. Calendar events stay put, and your plan moves around them.</p>'+(e.url?'<div class="foot"><span></span><a class="pill" href="'+esc(e.url)+'" target="_blank" rel="noopener">Open in Google Calendar</a></div>':'')}
+ if(k==='newevent'){if(!draft)return hide();const e=draft;t='New calendar event';h='<label for="f1">Event</label><input class="fld" id="f1" value="'+esc(e.title)+'"><label for="f2">Date</label><input class="fld" type="date" id="f2" value="'+esc(e.date)+'"><div class="two"><div><label for="f3">Starts</label><input class="fld" type="time" id="f3" value="'+esc(e.start)+'"></div><div><label for="f4">Ends</label><input class="fld" type="time" id="f4" value="'+esc(e.end)+'"></div></div><label for="f5">Calendar</label><select class="fld" id="f5">'+Cal.list.filter(c=>c.canWrite).map(c=>'<option value="'+(c.primary?'':esc(c.id))+'"'+((c.primary?'':c.id)===e.cal?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>'+(e.noJoint?'<p class="note">No joint calendar is set, so this goes on the one above. You can choose one in Settings.</p>':'')+'<p class="note" id="everr" role="alert"></p><div class="foot">'+B('eventtodo','Make it a to-do',{c:'pill'})+B('saveevent','Save event',{c:'pill pri'})+'</div>'}
+ if(k==='quick'){t='New to-do';h='<div style="margin:0 -12px">'+addrow('task','Call the dentist Friday at 9')+'</div><p class="note">Add a day, a time or a sticky, such as “rice in Groceries”.'+(Cloud.link()?' “Dinner with Dana Friday at 7” makes a calendar event, which you check first.':'')+'</p><div class="act2">'+act('mail','mail','From Gmail','')+'</div>'}
+ if(k==='clear'){const n=plan().length;t='Clear this plan?';h='<p>'+(n===1?'The 1 item':'All '+n+' items')+' on '+(day===TODAY?'today':fmtD(day,{weekday:'long'}))+'’s plan will come off. To-dos stay on their stickies, and calendar events don’t change.</p><div class="foot">'+B('hide','Keep it',{c:'pill'})+B('doclear','Clear plan',{c:'pill pri'})+'</div>'}
+ if(k==='mail'){t='Make a to-do from an email';h='<form class="addrow" data-form="mail" style="margin:4px 0 10px">'+ic('search')+'<input class="bare" type="search" name="x" value="'+esc(mail.q)+'" placeholder="Search Gmail" aria-label="Search Gmail"><button class="go">Search</button></form>'+(mail.msg?'<p class="note">'+esc(mail.msg)+'</p>':mail.list.map((m,i)=>B('pickmail','<span class="ml"><b>'+esc(m.subject)+'</b><small>'+esc(m.from)+'</small></span>',{v:i,c:'act'})).join('')||'<p class="note">No email matches.</p>')}
+ if(k==='file'){const f=findB(v);if(!f)return hide();const b=f.b;t=b.name;h='<p style="color:var(--muted)">'+kb(b.size)+', tagged '+esc(tagOf(b,f.s))+'</p>'+(sheet.text!=null?'<pre class="ftext">'+esc(sheet.text)+'</pre>':sheet.err?'<p class="note">'+esc(sheet.err)+'</p>':'')+(Files.url(v)?'<div class="foot"><a class="pill" href="'+Files.url(v)+'" target="_blank" rel="noopener">Open</a><a class="pill pri" href="'+Files.url(v)+'" download="'+esc(b.name)+'">Download</a></div>':sheet.err?'':'<p class="note">Getting the file…</p>')}
+ if(k==='sticky'){const s=stk(v);t=s.name;h='<label>Color</label><div class="sw">'+[0,1,2,3,4,5].map(i=>B('color','',{v:i,c:s.color===i?'on':'',l:'Color '+(i+1),x:' style="--tag:var(--c'+i+')"'})).join('')+'</div><label>Size on the board</label><div class="seg">'+[['Small',1,1],['Medium',1,2],['Tall',1,3],['Wide',2,2],['Large',2,3]].map(([n,w,x])=>B('ssize',n,{v:w+'|'+x,c:s.w===w&&s.h===x?'on':''})).join('')+'</div><label>Belongs to</label><div class="seg">'+[['Personal','personal'],['Work','work']].map(([n,x])=>B('sscope',n,{v:x,c:s.scope===x?'on':''})).join('')+'</div><label for="sproj">Project tag for files dropped here</label><input class="fld" id="sproj" maxlength="40" value="'+esc(s.project||'')+'" placeholder="'+esc(s.name)+'"><div style="margin-top:12px">'+(D.stickies.length>1?act('delsticky','trash','Delete sticky',v,'red'):'')+'</div>'}
+ if(k==='new'){t='New sticky';h='<label for="f1">Name</label><input class="fld" id="f1" maxlength="30" placeholder="Garden"><label>Belongs to</label><div class="seg" id="nsc">'+[['Personal','personal'],['Work','work']].map(([n,x])=>B('nscope',n,{v:x,c:(ui.scope==='work'?'work':'personal')===x?'on':''})).join('')+'</div><div class="foot"><span></span>'+B('mksticky','Create',{c:'pill pri'})+'</div>'}
+ if(k==='block'){const f=findB(v);if(!f)return hide();const b=f.b,n=b.photos?.length;t=b.type==='deck'?'Flashcards':b.type==='text'?'Text':b.type==='table'?'Table':b.type==='file'?b.name:b.type==='link'?'Link':n>1?n+' photos':'Photo';h=(b.type==='text'?act('mktasks','todos','Turn lines into to-dos',v):'')+(b.type==='table'?act('addrow','plus','Add a row',v)+act('addcol','plus','Add a column',v)+act('headrow','table',b.head?'Make the first row plain':'Make the first row a header',v)+(b.cells.length>1?act('delrow','x',cellAt(b)?'Delete row '+(cellAt(b)[0]+1):'Delete the last row',v):'')+(b.cells[0].length>1?act('delcol','x',cellAt(b)?'Delete column '+(cellAt(b)[1]+1):'Delete the last column',v):''):'')+(b.type==='file'?act('ftag','tag','Change project tag',v):'')+(b.type==='photos'?act('morephotos','photo','Add photos to this set',v):'')+(n>1?act('splitset','split','Split into single photos',v):'')+(f.ri>0?act('beside','split','Place beside the item above',v):'')+(f.r.blocks.length>1?act('ownrow','text','Give it its own line',v):'')+(b.type==='deck'?act('review','right','Start a review',f.s.id):act('moveb','move','Move to another sticky',v)+act('delb','trash','Delete',v,'red'))}
+ if(k==='movep'||k==='moveb'){const f=k==='movep'?findP(v):findB(v);t='Move to';h=D.stickies.filter(s=>s!==f.s).map(s=>B('doMove','<i class="dot" style="'+tagS(s)+'"></i>'+esc(s.name),{v:s.id,c:'act'})).join('')}
+ if(k==='table'){t='New table';h='<p class="tsz" id="tsz">Pick a size</p><div class="pickg" id="pickg">'+Array.from({length:60},(_,i)=>'<button data-a="mktable" data-v="'+(i%6+1)+'|'+(Math.floor(i/6)+1)+'" data-pick aria-label="'+(i%6+1)+' columns, '+(Math.floor(i/6)+1)+' rows"></button>').join('')+'</div><label>Common sizes</label><div class="seg">'+[[2,3],[2,5],[2,10],[3,5]].map(([c,w])=>B('mktable',c+' × '+w,{v:c+'|'+w,l:c+' columns, '+w+' rows'})).join('')+'</div><p class="note">Columns × rows. In a note, typing /2x10 and Enter works too.</p>'}
+ if(k==='ftag'){const f=findB(v);if(!f)return hide();const def=f.s.project||f.s.name;t=f.b.name;h='<label for="f1">Project tag for this file</label><input class="fld" id="f1" maxlength="40" value="'+esc(f.b.tag)+'" placeholder="'+esc(def)+'"><p class="note">Leave it empty to use this sticky\'s tag, '+esc(def)+'.</p><div class="foot"><span></span>'+B('savetag','Save',{v,c:'pill pri'})+'</div>'}
+ if(k==='link'){t='Link a sticky';h='<p style="color:var(--muted)">Puts a doorway to another sticky inside this one.</p>'+D.stickies.filter(s=>s.id!==open).map(s=>B('doLink','<i class="dot" style="'+tagS(s)+'"></i>'+esc(s.name),{v:s.id,c:'act'})).join('')}
+ if(k==='settings'){t='Settings';h=settingsHTML()}
+ app().insertAdjacentHTML('beforeend','<div class="shade"><section class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(t)+'"><header><h2>'+esc(t)+'</h2>'+B('hide',ic('x'),{c:'ib',l:'Close'})+'</header>'+h+'</section></div>');
+ if(k==='quick'||k==='mail'&&wide())$('.sheet .bare')?.focus();else if((wide()||k==='new')&&k!=='settings')$('.sheet .fld')?.focus();else $('.sheet').setAttribute('tabindex','-1'),$('.sheet').focus();
+}
+/* ---------- viewer ---------- */
+function viewSet(){const f=findP(view.id);return f?{f,all:blocks(f.s).filter(b=>b.type==='photos').flatMap(b=>b.photos)}:null}
+function drawView(){$('.viewer')?.remove();const v=viewSet();if(!v){view=null;return}const i=v.all.findIndex(p=>p.id===view.id),p=v.all[i],n=v.all.length;
+ app().insertAdjacentHTML('beforeend','<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo"><div class="vt">'+B('vclose',ic('x'),{c:'ib',l:'Close'})+'<div><b>'+esc(p.name||'Photo')+'</b><small>'+esc(v.f.s.name)+', '+(i+1)+' of '+n+'</small></div>'+B('vmove',ic('move'),{c:'ib',l:'Move to another sticky'})+B('vdel',ic('trash'),{c:'ib',l:'Delete photo'})+'</div><div class="stage"><img alt="'+esc(p.name)+'" draggable="false" src="'+src(p)+'">'+(i>0?B('vgo',ic('left'),{v:-1,c:'ib pv',l:'Previous'}):'')+(i<n-1?B('vgo',ic('right'),{v:1,c:'ib nx',l:'Next'}):'')+'</div>'+(n>1?'<div class="strip">'+v.all.map(x=>B('vpick','<img alt="" src="'+src(x)+'">',{v:x.id,c:'ph'+(x.id===p.id?' on':''),l:x.name})).join('')+'</div>':'<div class="strip"></div>')+'</div>');$('.viewer .on')?.scrollIntoView({block:'nearest',inline:'center'});
+}
+function vgo(d){const v=viewSet();if(!v)return;const i=v.all.findIndex(p=>p.id===view.id)+d;if(v.all[i]){view={id:v.all[i].id};drawView()}}
+/* ---------- flashcards: five passes retire a card; each wait counts from the day it was passed ---------- */
+const ROUND=10; /* cards in one review */
+let rev=null;
+const dueC=s=>(cardsOf(s)||[]).filter(c=>c.passes<5&&c.due<=TODAY);
+const boxes=c=>'<span class="bx" role="img" aria-label="'+c.passes+' of 5 passes">'+[0,1,2,3,4].map(i=>'<i class="'+(i<c.passes?'on':'')+'"></i>').join('')+'</span>';
+const back=c=>{if(c.passes>=5)return 'Learned';const n=Math.round((new Date(c.due+'T12:00')-new Date(TODAY+'T12:00'))/864e5);return n<=0?'Due today':n===1?'Back tomorrow':'Back in '+n+' days'};
+const cardRow=c=>'<div class="fr"><span><b lang="es">'+esc(c.es)+'</b><small>'+esc(c.en)+'</small></span><span class="fw">'+boxes(c)+'<small>'+back(c)+'</small></span></div>';
+const revBtn=s=>{const n=dueC(s).length;return cardsOf(s).length?B('review',n?'Review '+Math.min(n,ROUND):'Practice',{v:s.id,c:'pill pri'}):''};
+const esNote=()=>{const c=ES.state();return !Cloud.link()?'Connect Google in Settings to see your Spanish cards.':c==='bad_action'||Cloud.old()?'Update your Google script to see your Spanish cards. The steps are in Settings.':c==='google'?'Google couldn’t open the Spanish Sheet.':c&&!ES.cards()?'Your Google script didn’t answer. This tries again on its own.':ES.cards()?'':'Loading your cards…'};
+const nextDue=s=>{const d=cardsOf(s).filter(c=>c.passes<5).map(c=>c.due).sort()[0];return d?', next '+fmtD(d,{weekday:'short',month:'short',day:'numeric'}):''};
+function deckHTML(b,s){const L=[...cardsOf(s)||[]].reverse(),n=dueC(s).length;return '<div class="blk dk" data-b="'+b.id+'">'+grip('Move the flashcards')+'<div class="deck"><div class="dh"><span><b>Flashcards</b><small>'+(L.length?n?n+' due today':'All caught up'+nextDue(s):esc(esNote()||'No cards in the Sheet yet.'))+'</small></span>'+(L.length?revBtn(s):'')+'</div>'+L.map(cardRow).join('')+'</div></div>'}
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function startRev(id){const s=stk(id),d=dueC(s),all=!d.length,L=mix(all?cardsOf(s):d).slice(0,ROUND);if(!L.length)return;rev={s:id,all,q:L.map(c=>c.id),n:L.length,done:0,missed:[],flip:false};drawRev()}
+function drawRev(){$('.rev')?.remove();if(!rev)return;const s=stk(rev.s),c=cardsOf(s)?.find(c=>c.id===rev.q[0]);if(!s){rev=null;return}
+ const top='<div class="rt">'+B('rclose',ic('x'),{c:'ib raised',l:'Close review'})+'<div class="rp"><i style="width:'+rev.done/rev.n*100+'%"></i></div><span>'+rev.done+' of '+rev.n+'</span></div><p class="rnote" role="status">'+esc(rev.note||'')+'</p>';let h;
+ if(!c){const m=rev.missed.map(id=>cardsOf(s).find(c=>c.id===id));h='<div class="rsum"><h2>'+(m.length?'Round finished':'Clean round')+'</h2><div class="rn"><span><b>'+rev.n+'</b>reviewed</span><span><b>'+m.length+'</b>missed</span></div>'+(m.length?'<div class="rm">'+m.map(cardRow).join('')+'</div>':'')+(rev.all?'<p>This was practice, so the schedule didn’t change.</p>':m.length?'<p>Missed cards keep their passes and come back tomorrow.</p>':'')+'<div class="ra">'+(!rev.all&&dueC(s).length?B('review','Next '+Math.min(ROUND,dueC(s).length),{v:rev.s,c:'pill'}):'')+B('rclose','Done',{c:'pill pri'})+'</div></div>'}
+ else{const es=ui.esFirst,F=es?c.es:c.en,K=es?c.en:c.es,l=x=>x?' lang="es"':' lang="en"';
+ h='<button class="fc'+(rev.flip?' flip':'')+'" data-a="rflip" aria-label="'+esc(rev.flip?K+(c.note?'. '+c.note:''):F+'. Tap to flip.')+'"><span class="fi"><span class="ff"><b'+l(es)+'>'+esc(F)+'</b>'+boxes(c)+'</span><span class="ff bk"><b'+l(!es)+'>'+esc(K)+'</b><em'+l(es)+'>'+esc(F)+'</em>'+(c.note?'<small lang="es">'+esc(c.note)+'</small>':'')+'</span></span></button><div class="ra">'+(rev.flip?B('rmiss','Missed',{c:'pill'})+B('rgot','Got it',{c:'pill pri'}):B('rflip','Show answer',{c:'pill'}))+'</div><p class="rk">'+(rev.flip?'1 missed, 2 got it':'Space to flip')+'</p><button class="rl" role="switch" aria-checked="'+es+'" data-a="rlang"><i></i>Spanish first</button>'}
+ app().insertAdjacentHTML('beforeend','<div class="rev" role="dialog" aria-modal="true" aria-label="Flashcard review">'+top+h+'</div>')}
+function flipC(){rev.flip=!rev.flip;const f=$('.fc');f.classList.toggle('flip',rev.flip);const n=rev;setTimeout(()=>{if(rev===n&&rev.q.length)drawRev()},matchMedia('(prefers-reduced-motion:reduce)').matches?0:330)}
+function grade(ok){if(!rev?.flip)return;const c=cardsOf(stk(rev.s)).find(c=>c.id===rev.q[0]);rev.q.shift();rev.flip=false;
+ const missed=rev.missed.includes(c.id);
+ if(!rev.all)ES.answer(c.es,ok);const now=cardsOf(stk(rev.s)).find(x=>x.id===c.id);
+ if(ok){rev.done++;rev.note=rev.all?'':c.es+': '+back(now).toLowerCase()}
+ else{if(!missed)rev.missed.push(c.id);rev.q.splice(Math.min(3,rev.q.length),0,c.id);rev.note=c.es+': again in a moment'}
+ drawRev()}
+/* ---------- tables ---------- */
+let lastCell=null;const cellAt=b=>{const [id,y,x]=(lastCell||'').split('|');return id===b.id&&b.cells[y]?.[x]!=null?[+y,+x]:null};
+const goCell=(id,y,x)=>{const e=$('[data-c="'+id+'|'+y+'|'+x+'"]');e?.focus();e?.setSelectionRange(e.value.length,e.value.length)};
+function makeTable(c,w,after){const s=stk(open),b=TB(grid(c,w));mutate(()=>{const i=after?s.rows.findIndex(r=>r.id===after):-1;s.rows.splice(i<0?s.rows.length:i+1,0,R([b]))},c+' × '+w+' table added');$('[data-b="'+b.id+'"]')?.scrollIntoView({block:'nearest'});goCell(b.id,0,0)}
+document.addEventListener('focusin',e=>{if(e.target.dataset?.c)lastCell=e.target.dataset.c});
+document.addEventListener('pointerover',e=>{const p=e.target.closest?.('[data-pick]');if(!p)return;const [c,w]=p.dataset.v.split('|').map(Number);$$('[data-pick]').forEach(b=>{const [x,y]=b.dataset.v.split('|').map(Number);b.classList.toggle('on',x<=c&&y<=w)});$('#tsz').textContent=c+' column'+(c>1?'s':'')+', '+w+' row'+(w>1?'s':'')});
+document.addEventListener('paste',e=>{const d=e.target.dataset?.c,t=e.clipboardData?.getData('text/plain')||'';if(!d||!/[\t\n]/.test(t.trim()))return;e.preventDefault();const [id,y0,x0]=d.split('|'),rows=t.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(r=>r.split('\t'));mutate(()=>{const b=findB(id).b,h=Math.min(200,+y0+rows.length),w=Math.min(12,Math.max(b.cells[0].length,+x0+Math.max(...rows.map(r=>r.length))));while(b.cells.length<h)b.cells.push(Array(b.cells[0].length).fill(''));b.cells.forEach(r=>{while(r.length<w)r.push('')});rows.forEach((r,i)=>r.forEach((c,j)=>{if(b.cells[+y0+i]?.[+x0+j]!=null)b.cells[+y0+i][+x0+j]=c}))},'Pasted into the table')},true);
+/* ---------- photos in ---------- */
+const pick=document.createElement('input');pick.type='file';pick.multiple=true;pick.hidden=true;document.body.append(pick);let pickTo=null;
+pick.onchange=()=>{addFiles([...pick.files],pickTo);pick.value=''};
+function shrink(f){return new Promise(ok=>{const u=URL.createObjectURL(f),im=new Image;im.onload=()=>{const k=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);const p={id:uid('p'),name:f.name.replace(/\.\w+$/,''),ar:+(im.width/im.height).toFixed(3)};c.toBlob(async b=>{try{await Files.save(p.id,b);Store.fresh.add(p.id);ok(p)}catch{ok('full')}},'image/jpeg',.84)};im.onerror=()=>{URL.revokeObjectURL(u);ok(null)};im.src=u})}
+const BIG=20*1048576;
+async function addFiles(all,to){if(!all.length)return;const home=open;const big=all.filter(f=>!f.type.startsWith('image/')&&f.size>BIG);all=all.filter(f=>!big.includes(f));if(big.length)toast(big[0].name+' is over 20 MB, which is the most a file can be.');if(!all.length)return;
+ const pics=[];for(const f of all)pics.push(f.type.startsWith('image/')?await shrink(f):null);
+ if(pics.includes('full')){full();return}
+ const ps=pics.filter(Boolean),docs=[];
+ try{for(const [i,f] of all.entries())if(!pics[i]){const b=FL(f.name,f.size,f.type);await Files.save(b.id,new Blob([f],{type:f.type}));Store.fresh.add(b.id);docs.push(b)}}catch{full();return}
+ navigator.storage?.persist?.().catch(()=>{});
+ if(docs.length){const s=(to?.block&&findB(to.block)?.s)||stk(to?.sticky||home)||stk(dest());mutate(()=>{if(ps.length)s.rows.push(R([S(...ps)]));docs.forEach(d=>s.rows.push(R([d])))},(docs.length>1?docs.length+' files':docs[0].name)+' added, tagged '+tagOf(docs[0],s));return}
+ mutate(()=>{const f=to?.block&&findB(to.block);if(f)f.b.photos.push(...ps);else{const s=stk(to?.sticky||home)||stk(dest());if(to?.target)place(s,[S(...ps)],to.target);else s.rows.push(R([S(...ps)]))}},ps.length>1?ps.length+' photos added':'Photo added')}
+/* ---------- placing blocks: rows snap, neighbours share a height ---------- */
+function place(s,bs,t){ // t: {row,at:'before'|'after'} | {beside:blockId,left} | end
+ if(t?.beside){const r=s.rows.find(r=>r.blocks.some(b=>b.id===t.beside));if(r){const i=r.blocks.findIndex(b=>b.id===t.beside);r.blocks.splice(t.left?i:i+1,0,...bs);delete r.split;return}}
+ let i=s.rows.length;if(t?.row){const k=s.rows.findIndex(r=>r.id===t.row);if(k>=0)i=t.at==='before'?k:k+1}
+ s.rows.splice(i,0,R(bs))}
+/* ---------- drag engine: mouse, pen and touch all use this ---------- */
+let drag=null,hold=null,lastEnd=0,badge=null;
+const setBadge=(t,x,y)=>{if(!t){badge?.remove();badge=null;return}if(!badge){badge=document.createElement('div');badge.className='badge'}if(!badge.isConnected)app().append(badge);badge.textContent=t;badge.style.left=clamp(x+16,6,innerWidth-badge.offsetWidth-6)+'px';badge.style.top=clamp(y-34,6,innerHeight-30)+'px'};
+function ghost(el){const d0=drag.kind,r=el.getBoundingClientRect(),g=el.cloneNode(true);const k=Math.min(1,(d0==='card'?(wide()?300:180):wide()?210:130)/r.width);g.className+=' ghost';g.removeAttribute('data-b');g.removeAttribute('data-p');g.removeAttribute('data-card');Object.assign(g.style,{width:r.width+'px',height:Math.min(r.height,320)+'px',zoom:1,left:0,top:0,scale:k,transformOrigin:'0 0'});const ta=$('textarea',g);if(ta)ta.value=$('textarea',el).value;app().append(g);drag.g=g;drag.gx=(drag.x0-r.left)*k;drag.gy=clamp((drag.y0-r.top)*k,0,300*k)}
+function cells(){const b=$('.board'),c=$('.cells',b);if(!c)return;const n=cols(),g=GAP(),u=UNIT(),w=(b.clientWidth-g*(n-1))/n,rows=Math.max(1,Math.ceil((b.clientHeight+g)/(u+g)));let h='';for(let y=0;y<rows;y++)for(let x=0;x<n;x++)h+='<i style="left:'+x*(w+g)+'px;top:'+y*(u+g)+'px;width:'+w+'px;height:'+u+'px"></i>';c.innerHTML=h;b.classList.add('active')}
+/* Try every slot and keep the one that puts the sticky closest to the finger. No flip-flopping between sizes. */
+function settle(d,x,y,c){const a=ordered(),i=a.indexOf(d.el),rest=a.filter(e=>e!==d.el),set=l=>l.forEach((e,i)=>e.style.order=i),tries=rest.map((_,k)=>[...rest.slice(0,k),d.el,...rest.slice(k)]).concat([[...rest,d.el]]);if(c&&c!==d.el){const o=a.filter(e=>e!==c),k=o.indexOf(d.el);tries.push([...o.slice(0,k),c,...o.slice(k)],[...o.slice(0,k+1),c,...o.slice(k+1)]);const w=[...a],j=a.indexOf(c);w[i]=c;w[j]=d.el;tries.push(w)}const far=()=>{const r=d.el.getBoundingClientRect();return Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y)};
+ $$('.card').forEach(e=>e.getAnimations().forEach(n=>n.playState==='running'&&!n.transitionProperty&&n.finish()));
+ let best=null,bd=far()-24;for(const l of tries){set(l);const q=far();if(q<bd-1){bd=q;best=l}}set(a);if(best){flip(()=>set(best));cells()}}
+const ordered=()=>$$('.board>.card').sort((a,b)=>(+a.style.order||0)-(+b.style.order||0));
+function flip(fn){const a=new Map($$('.card').map(e=>[e.dataset.card,e.getBoundingClientRect()]));fn();$$('.card').forEach(e=>{const o=a.get(e.dataset.card),n=e.getBoundingClientRect();if(o&&(Math.abs(o.left-n.left)>1||Math.abs(o.top-n.top)>1))e.animate([{transform:'translate('+(o.left-n.left)+'px,'+(o.top-n.top)+'px)'},{transform:'none'}],{duration:190,easing:'ease-out'})})}
+function begin(e,o){clearTimeout(hold);drag={x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,pid:e.pointerId,touch:e.pointerType!=='mouse',...o}}
+document.addEventListener('pointerdown',e=>{
+ if(e.button||drag||view||sheet||rev)return;const t=e.target,c=s=>t.closest(s);let el;
+ if(el=c('.toggle')){begin(e,{kind:'toggle',el,now:true});return}
+ if(el=c('[data-gut]')){e.preventDefault();begin(e,{kind:'gut',el,k:el.dataset.gut,now:true});return}
+ if(el=c('[data-rz]')){e.preventDefault();const k=el.closest('.card'),r=k.getBoundingClientRect();begin(e,{kind:'rz',id:el.dataset.rz,el:k,w:r.width,h:r.height,now:true});return}
+ if(el=c('[data-csz]')){e.preventDefault();const [r,i]=el.dataset.csz.split('|');begin(e,{kind:'csz',el,r,i:+i,row:el.closest('.row'),now:true});return}
+ if(el=c('[data-vsz]')){e.preventDefault();const f=D.stickies.flatMap(s=>s.rows).find(r=>r.id===el.dataset.vsz);begin(e,{kind:'vsz',el,r:f,rh:f.rh,row:el.closest('.row'),now:true});return}
+ if(el=c('[data-size]')){e.preventDefault();const b=plan().find(b=>b.id===el.dataset.size);begin(e,{kind:'size',id:b.id,d:b.duration,st:$('#plan').scrollTop,now:true});return}
+ el=c('[data-drag]');if(!el||c('.ck,.cm,input,textarea'))return;
+ const k=el.dataset.drag,o={kind:k,el};
+ if(k==='block'){o.el=el.closest('.blk');o.id=o.el.dataset.b;o.now=true}
+ if(k==='photo'){o.id=el.dataset.p;if(c('.pg'))o.now=true;const f=findP(o.id);if(f.b.photos.length===1){o.kind='block';o.id=f.b.id;o.el=el.closest('.blk')}}
+ if(k==='card')o.id=el.dataset.card;if(k==='task')o.id=el.dataset.task;
+ if(k==='plan'){o.id=el.dataset.bl;o.b=clone(plan().find(b=>b.id===o.id));o.st=$('#plan').scrollTop}
+ begin(e,o);if(drag.touch&&!o.now){drag.wait=true;hold=setTimeout(()=>{if(drag?.wait){drag.wait=false;navigator.vibrate?.(8);lift()}},300)}
+});
+function lift(){const d=drag;d.live=true;document.body.classList.add('dragging');document.activeElement?.blur?.();
+ if(d.kind==='toggle')d.el.classList.add('grab');if(d.kind==='gut')d.el.classList.add('on');
+ if(d.kind==='block'||d.kind==='photo'){ghost(d.el);d.el.classList.add('lifted');$('.flow')?.classList.add('active')}
+ if(d.kind==='card'){ghost(d.el);d.el.classList.add('lifted');cells()}
+ if(d.kind==='rz'){d.el.classList.add('sizing');cells()}
+ if(d.kind==='task')ghost(d.el);
+ if(d.kind==='csz'||d.kind==='vsz'){d.el.classList.add('on');$('.flow')?.classList.add('active')}
+ move()}
+document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pid)return;drag.x=e.clientX;drag.y=e.clientY;const far=Math.hypot(drag.x-drag.x0,drag.y-drag.y0);
+ if(!drag.live){if(drag.wait){if(far>9){clearTimeout(hold);drag=null}return}if(far<5)return;lift();return}move()});
+document.addEventListener('touchmove',e=>{if(drag&&!drag.wait&&e.cancelable)e.preventDefault()},{passive:false});
+function move(){const d=drag,{x,y}=d;if(d.g)d.g.style.translate=(x-d.gx)+'px '+(y-d.gy)+'px';
+ autoscroll();
+ if(d.kind==='toggle'){const r=d.el.getBoundingClientRect(),w=(r.width-8)/3,a=clamp((x-r.left-4)/w-.5,0,2);d.at=Math.round(a);d.el.style.setProperty('--at',a);$$('button',d.el).forEach((b,i)=>b.classList.toggle('on',i===d.at));return}
+ if(d.kind==='gut'){const p=d.el.parentElement,r=p.getBoundingClientRect(),v=getComputedStyle(p).flexDirection==='column';let s=v?(y-r.top)/r.height*100:(x-r.left)/r.width*100;const near=[33.3,50,60,66.7].find(n=>Math.abs(n-s)<1.6);if(near)s=near;const min=v?22:Math.max(26,280/r.width*100),max=v?82:100-Math.max(22,230/r.width*100);d.s=clamp(s,min,max);p.style.setProperty('--split',d.s);if(d.k==='splitS')fit();return}
+ if(d.kind==='rz'){const g=GAP(),n=cols(),bw=$('.board').clientWidth,cw=(bw-g*(n-1))/n;const w=clamp(Math.round((d.w+x-d.x0+g)/(cw+g)),1,n),h=clamp(Math.round((d.h+y-d.y0+g)/(UNIT()+g)),1,5);if(w!==d.nw||h!==d.nh){d.nw=w;d.nh=h;flip(()=>{d.el.style.setProperty('--w',w);d.el.style.setProperty('--h',h)});cells()}setBadge(w+' wide, '+h+' tall',x,y);return}
+ if(d.kind==='csz'){const r=d.row.getBoundingClientRect(),row=D.stickies.flatMap(s=>s.rows).find(r=>r.id===d.r),sp=[...splitOf(row)],before=sp.slice(0,d.i).reduce((a,b)=>a+b,0),pair=sp[d.i]+sp[d.i+1];let a=(x-r.left)/r.width*100-before;const f=[25,33.3,50,66.7,75].map(v=>v*pair/100).find(v=>Math.abs(v-a)<2.6);a=clamp(f??a,pair*.2,pair*.8);sp[d.i]=a;sp[d.i+1]=pair-a;d.sp=sp;d.row.style.gridTemplateColumns=sp.map(v=>'minmax(0,'+v+'fr)').join(' ');d.el.style.left=before+a+'%';fit();setBadge(Math.round(a)+' / '+Math.round(pair-a),x,y);return}
+ if(d.kind==='vsz'){let h=clamp(Math.round((d.rh+(y-d.y0)/RK())/10)*10,80,460),m=stk(open).rows.filter(r=>r!==d.r&&r.blocks.some(b=>b.type==='photos')).map(r=>r.rh).find(v=>Math.abs(v-h)<=14);if(m)h=m;d.nh=h;d.row.style.setProperty('--rh',Math.round(h*RK()));setBadge(m?'Same height as the others':h+' px',x,y);return}
+ if(d.kind==='plan'||d.kind==='size'){const dm=(y-d.y0+$('#plan').scrollTop-d.st)/HP()*60;planPrev=d.kind==='size'?pSize(plan(),d.id,d.d+dm):pPut(plan(),d.b,d.b.start+dm);const b=planPrev.find(b=>b.id===d.id);reTL();setBadge(d.kind==='size'?dur(b.duration)+', ends '+clock(b.start+b.duration):range(b.start,b.duration),x,y);return}
+ const under=document.elementFromPoint(x,y);
+ if(d.kind==='task'){const tl=under?.closest?.('#plan')&&$('.tl');let s=null;if(tl){const r=tl.getBoundingClientRect();s=clamp(Math.round((+tl.dataset.st+(y-r.top)/HP()*60)/15)*15,0,1380)}if(s!=null){const g={id:'ghost',start:s,duration:60};s=pPut(plan(),g,s).find(b=>b.id==='ghost').start}if(s!==slot){slot=s;reTL()}sideDrop(under);return}
+ if(d.kind==='card'){if(!d.lp||Math.hypot(x-d.lp[0],y-d.lp[1])>8){d.lp=[x,y];settle(d,x,y,under?.closest?.('.card'))}return}
+ if(sideDrop(under)){ind(null);d.t=null;setBadge('Move to '+stk(d.side).name,x,y);return}
+ d.t=target(x,y);ind(d.t);setBadge(d.t?.say,x,y)}
+function sideDrop(u){const s=u?.closest?.('[data-side]');$$('.dropon').forEach(e=>e.classList.remove('dropon'));drag.side=null;if(s&&s.dataset.side!==open&&!(drag.kind==='block'&&findB(drag.id)?.b.type==='deck')){s.classList.add('dropon');drag.side=s.dataset.side;return true}}
+/* While a finger is down its element must stay in the page, or the phone drops the drag. So patch in place. */
+function reTL(){const t=$('.tl');if(!t)return;if(!drag){t.outerHTML=planHTML();return}
+ const n=document.createElement('div');n.innerHTML=planHTML();const f=n.firstChild;t.className=f.className;
+ $$('.bl',t).forEach(e=>{const w=e.dataset.bl?$('[data-bl="'+e.dataset.bl+'"]',f):e.dataset.v?$('.ev[data-v="'+e.dataset.v+'"]',f):null;if(!w)return;e.className=w.className;e.style.cssText=w.style.cssText;$('.tm',e).textContent=$('.tm',w).textContent});
+ let o=$('.slot',t);const sl=$('.slot',f);if(sl){if(!o){o=sl;t.append(o)}else{o.style.cssText=sl.style.cssText;o.textContent=sl.textContent}o.hidden=false}else if(o)o.hidden=true}
+function autoscroll(){const d=drag;if(d.raf||!d.live||['toggle','gut','csz'].includes(d.kind))return;const sc=d.kind==='task'?$('#plan'):d.kind==='plan'||d.kind==='size'?$('#plan'):$('.flow')?.closest('.scroll')||$('.content');if(!sc)return;const r=sc.getBoundingClientRect();if(d.kind==='task'&&(d.x<r.left||d.x>r.right||d.y>r.bottom))return;const z=44,v=d.y<r.top+z&&d.y>r.top-60&&(d.kind==='task'||d.y<d.y0-6)?-1:d.y>r.bottom-z&&(d.kind==='task'||d.y>d.y0+6)?1:0;if(!v)return;d.raf=requestAnimationFrame(()=>{if(drag!==d)return;const o=sc.scrollTop;sc.scrollTop+=v*8;d.raf=0;if(sc.scrollTop!==o)move()})}
+/* where would it land? */
+function target(x,y){const d=drag,f=$('.flow');if(!f)return null;const fr=f.getBoundingClientRect(),pr=f.closest('.pane,.content').getBoundingClientRect();if(x<pr.left-10||x>pr.right+10)return null;
+ const isP=d.kind==='photo'||d.isPics||findB(d.id)?.b.type==='photos',L=v=>v-fr.left,Tp=v=>v-fr.top,rows=$$('.row',f);
+ const line=(row,at,yy)=>({row,at,say:'New line',i:[L(rows[0]?.getBoundingClientRect().left??fr.left),yy-2,(rows[0]?.getBoundingClientRect().width??fr.width),4]});
+ for(let k=0;k<rows.length;k++){const re=rows[k],r=re.getBoundingClientRect(),nx=rows[k+1]?.getBoundingClientRect(),pv=rows[k-1]?.getBoundingClientRect(),id=re.dataset.r;
+  if(y<r.top)return line(id,'before',Tp(pv?(pv.bottom+r.top)/2:r.top-3));
+  if(y>r.bottom)continue;
+  const top=()=>line(id,'before',Tp(pv?(pv.bottom+r.top)/2:r.top-3)),bot=()=>line(id,'after',Tp(nx?(r.bottom+nx.top)/2:r.bottom+3)),bs=$$('.blk',re);
+  const b=bs.find(b=>{const q=b.getBoundingClientRect();return x<=q.right+7})||bs.at(-1),q=b.getBoundingClientRect(),bid=b.dataset.b,full=re.querySelectorAll('.blk').length>=3&&!bs.some(z=>z.dataset.b===d.id);
+  const side=left=>({beside:bid,left,say:'Side by side',i:[L(left?q.left-9:q.right+5),Tp(q.top),4,q.height]});
+  const self=bid===d.id;
+  if(isP&&b.classList.contains('pics')&&!self){
+   const edge=Math.min(30,q.width*.16),ed=Math.min(20,q.height*.16);
+   if(y<q.top+ed)return top();if(y>q.bottom-ed)return bot();
+   if(!full&&x<q.left+edge)return side(true);if(!full&&x>q.right-edge)return side(false);
+   const ps=$$('.ph',b).map(p=>[p,p.getBoundingClientRect()]);let best=null;for(const [p,z] of ps){const dd=Math.hypot(clamp(x,z.left,z.right)-x,clamp(y,z.top,z.bottom)-y);if(!best||dd<best[2])best=[p,z,dd]}
+   const [p,z]=best,lf=x<z.left+z.width/2;return {set:bid,at:p.dataset.p,left:lf,say:findP(d.id)?.b.id===bid?'Reorder':'Add to this set',i:[L(lf?z.left-6:z.right+2),Tp(z.top),4,z.height]}}
+  if(self)return null;
+  if(!full&&x<q.left+q.width*.22)return side(true);if(!full&&x>q.right-q.width*.3)return side(false);
+  return y<r.top+r.height/2?top():bot()}
+ const l=rows.at(-1);return l?line(l.dataset.r,'after',Tp(l.getBoundingClientRect().bottom+4)):{say:'New line',i:[0,0,fr.width,4]}}
+function ind(t){let e=$('.ind');if(!t){e?.remove();return}if(!e){e=document.createElement('div');e.className='ind';$('.flow').append(e)}const [l,tp,w,h]=t.i;Object.assign(e.style,{left:l+'px',top:tp+'px',width:w+'px',height:h+'px'})}
+function drop(){const d=drag,t=d.t;
+ if(d.side){const s=stk(d.side);mutate(()=>{if(d.kind==='task')tsk(d.id).s=s.id;else if(d.kind==='photo'){const f=findP(d.id);f.b.photos.splice(f.i,1);s.rows.push(R([S(f.p)]))}else{const f=findB(d.id);f.r.blocks.splice(f.bi,1);delete f.r.split;s.rows.push(R([f.b],{rh:f.r.rh}))}},'Moved to '+s.name);return}
+ if(!t){render();return}
+ const s=stk(open);mutate(()=>{
+  let ps,bl,rh;if(d.kind==='photo'){const f=findP(d.id);if(t.at===d.id)return false;rh=f.r.rh;ps=f.b.photos.splice(f.i,1);bl=S(...ps)}
+  else{const f=findB(d.id);rh=f.r.rh;bl=f.b;if(!t.set||bl.type==='photos'){f.r.blocks.splice(f.bi,1);delete f.r.split}ps=bl.photos}
+  if(t.set){const b=findB(t.set).b,i=b.photos.findIndex(p=>p.id===t.at);b.photos.splice(i<0?b.photos.length:t.left?i:i+1,0,...ps);return}
+  place(s,[bl],t);const r=s.rows.find(r=>r.blocks.includes(bl));if(r.blocks.length===1)r.rh=rh},t.set?'Photo set updated':t.beside?'Placed side by side':'Moved')||render()}
+function finish(ok){const d=drag;drag=null;clearTimeout(hold);cancelAnimationFrame(d?.raf);if(!d?.live){return}lastEnd=Date.now();document.body.classList.remove('dragging');setBadge();d.g?.remove();$('.ind')?.remove();$('.board')?.classList.remove('active');
+ if(!ok){planPrev=slot=null;render();return}
+ if(d.kind==='toggle'){d.el.classList.remove('grab');setScope(SC[d.at],d.el);return}
+ if(d.kind==='gut'){d.el.classList.remove('on');ui[d.k]=d.s;save();return}
+ if(d.kind==='rz'){mutate(()=>{const s=stk(d.id);s.w=d.nw;s.h=d.nh},'Resized');return}
+ if(d.kind==='csz'){mutate(()=>{D.stickies.flatMap(s=>s.rows).find(r=>r.id===d.r).split=d.sp});return}
+ if(d.kind==='vsz'){mutate(()=>{d.r.rh=d.nh});return}
+ if(d.kind==='plan'||d.kind==='size'){const p=planPrev;planPrev=null;setPlan(p,d.kind==='size'?'Length changed':'Moved');return}
+ if(d.kind==='task'){const m=slot;slot=null;if(m!=null)toPlan(d.id,m);else if(d.side){drag=d;try{drop()}finally{drag=null}}else render();return}
+ if(d.kind==='card'){const ids=ordered().map(e=>e.dataset.card);mutate(()=>{const v=ids.map(stk);let i=0;D.stickies=D.stickies.map(s=>ids.includes(s.id)?v[i++]:s)});return}
+ drag=d;try{drop()}finally{drag=null}}
+document.addEventListener('pointerup',e=>{if(drag&&e.pointerId===drag.pid){drag.wait=false;finish(true)}});
+document.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.pid)finish(false)});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-drag],.ph')&&matchMedia('(pointer:coarse)').matches)e.preventDefault()});
+document.addEventListener('dragstart',e=>e.preventDefault());
+function setScope(k,el){ui.scope=k;save();if(open&&!inS(stk(open).scope)){open=null;ui.view='stickies'}
+ const go=()=>render();if(el){el.style.setProperty('--at',SC.indexOf(k));$$('button',el).forEach(b=>b.classList.toggle('on',b.dataset.scope===k));setTimeout(go,210)}else go()}
+function toPlan(id,m){const t=tsk(id);if(plan().some(b=>b.t===id)){render();return}const l=plan();m??=t.time?hm(t.time):l.length?Math.max(...l.map(b=>b.start+b.duration)):540;setPlan(pPut(l,{id:uid('k'),t:id,title:t.text,start:m,duration:60},m),'On the plan. It also stays on '+stk(t.s).name+'.')}
+/* files dragged in from the desktop */
+const hasF=e=>[...e.dataTransfer?.types||[]].includes('Files');
+document.addEventListener('dragover',e=>{if(!hasF(e))return;e.preventDefault();$$('.dropon').forEach(x=>x.classList.remove('dropon'));const c=e.target.closest?.('.card,[data-side]');if(c)c.classList.add('dropon');else if($('.flow')){drag={kind:'file',isPics:true,id:''};const t=target(e.clientX,e.clientY);drag=null;$('.flow').classList.add('active');ind(t)}});
+document.addEventListener('drop',e=>{if(!hasF(e))return;e.preventDefault();const c=e.target.closest?.('.card,[data-side]');let to;if(c)to={sticky:c.dataset.card||c.dataset.side};else if($('.flow')){drag={kind:'file',isPics:true,id:''};const t=target(e.clientX,e.clientY);drag=null;to=t?.set?{block:t.set}:{target:t}}$$('.dropon').forEach(x=>x.classList.remove('dropon'));ind(null);$('.flow')?.classList.remove('active');addFiles([...e.dataTransfer.files],to)});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget){$$('.dropon').forEach(x=>x.classList.remove('dropon'));ind(null);$('.flow')?.classList.remove('active')}});
+document.addEventListener('paste',e=>{const f=[...e.clipboardData?.files||[]].filter(f=>f.type.startsWith('image/'));if(f.length&&(open||ui.view==='stickies')){e.preventDefault();addFiles(f,open?null:{sticky:dest()})}});
+/* ---------- writing ---------- */
+function tail(){const s=stk(open),r=s.rows.at(-1),l=r?.blocks.length===1&&r.blocks[0].type==='text'?r.blocks[0]:null;let id=l?.id;if(!l){const b=T('');id=b.id;s.rows.push(R([b]));save();render()}const e=$('[data-t="'+id+'"]');if(l&&l.text&&!l.text.endsWith('\n')){l.text+='\n';e.value=l.text;fit1(e)}e.focus();e.setSelectionRange(e.value.length,e.value.length)}
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.t){const f=findB(t.dataset.t);if(f){f.b.text=t.value;fit1(t);saveSoon()}return}
+ if(t.dataset.c){const [id,y,x]=t.dataset.c.split('|'),f=findB(id);if(f){f.b.cells[y][x]=t.value;fit1(t);saveSoon()}return}
+ if(t.id==='q'){q=t.value;const p=t.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(p,p)}catch{}return}
+ if(t.id==='sname'){return}
+ const f=t.closest('[data-form]');if(f){let h='';if(t.value.trim()){if(f.dataset.form==='plan'){const b=parsePlan(t.value);h=range(pPut(plan(),b,b.start).find(x=>x.id===b.id).start,b.duration)}else if(f.dataset.form==='task'){const v=f.dataset.v,r=v?null:interpret(t.value,''),x=r?.items[0],p=v?parseTask(t.value,v):null;
+  h=p?(p.date?when(p):''):!x||x.type==='show'?'':x.type==='event'&&Cloud.link()?'Calendar event':x.type==='note'?(x.list?'List':'Note'):[x.due||x.date?when({date:x.due||x.date,time:x.time||x.start,repeat:x.repeat&&x.repeat!=='none'?x.repeat:''}):'',stk(dest(r.s))?.name].filter(Boolean).join(', ')}}const n=$('.hint',f);if(n)n.textContent=h}});
+document.addEventListener('change',e=>{if(e.target.id==='s_joint'||e.target.id==='s_people'){const v=e.target.value.trim();Store.setSettings({...Store.settings,[e.target.id.slice(2)]:v});return}if(e.target.id==='sproj'){stk(sheet.v).project=e.target.value.trim();save();render();return}if(e.target.id==='sname'){const v=e.target.value.trim();if(v)mutate(()=>{stk(open).name=v});else render()}});
+document.addEventListener('focusout',e=>{const id=e.target.dataset?.t;if(!id||drag)return;const f=findB(id);if(f&&!f.b.text.trim())setTimeout(()=>{if(document.activeElement?.dataset?.t===id||drag||sheet)return;const g=findB(id);if(g&&!g.b.text.trim()){g.r.blocks.splice(g.bi,1);delete g.r.split;tidy();save();$('[data-b="'+id+'"]')?.closest('.row').classList.contains('multi')?render():$('[data-b="'+id+'"]')?.closest('.row')?.remove()}},150)});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;if(f.dataset.form==='link'){connect(f);return}const x=$('input',f).value,k=f.dataset.form,v=f.dataset.v;if(!x.trim())return;
+ if(k==='mail'){mail.q=x;searchMail();return}if(k==='link')return;
+ if(k==='plan'){const b=parsePlan(x);if(!b.title){toast('Add a name, such as 6 run.');return}setPlan(pPut(plan(),b,b.start),'');const el=$('[data-bl="'+b.id+'"]');el?.scrollIntoView({block:'nearest'})}else{const q=sheet?.k==='quick';if(q)hide();addTask(x,v);if(q)return}
+ $('[data-form="'+k+'"] input')?.focus()});
+/* ---------- actions ---------- */
+const A={
+ nav(v){hide();open=null;q='';kind='all';due='All';if(v==='today')day=TODAY;ui.view=v;render()},
+ open(v){open=v;ui.view='stickies';render()},back(){open=null;render()},
+ kind(v){kind=v;render()},due(v){due=v;render()},undo,
+ ck(v){const t=tsk(v);if(!t)return;
+  if(!t.done&&t.repeat&&t.date){const c=newTask({...clone(t),id:uid('t'),repeat:'',done:true,doneAt:Date.now()}),n=nextDate(t);mutate(()=>{D.tasks.push(c);t.monthDay||=t.repeat==='monthly'?+t.date.slice(8):null;t.date=n;D.plans[day]?.forEach(b=>{if(b.t===v){b.t=c.id;b.done=true}})},'Done. Next: '+when({...t,time:'',repeat:'',date:n}));return}
+  mutate(()=>{t.done=!t.done;t.doneAt=t.done?Date.now():null;D.plans[day]?.forEach(b=>{if(b.t===v)b.done=t.done})},t.done?'Marked not done':'Done')},
+ pck(v){const b=plan().find(b=>b.id===v);if(b.t&&tsk(b.t))A.ck(b.t);else mutate(()=>{b.done=!b.done},b.done?'Marked not done':'Done')},
+ day(v){day=+v?addD(day,+v):TODAY;app().dataset.k='';render();loadEvents()},toplan(v){toPlan(v)},
+ edit(v){show('task',v)},event(v){show('event',v)},settings(){show('settings')},smenu(v){show('sticky',v)},quick(){show('quick')},clearplan(){show('clear')},doclear(){hide();mutate(()=>{D.plans[day]=[]},'Plan cleared')},
+ mail(){if(!Cloud.link()){show('settings');return}mail={q:'',list:[],msg:''};searchMail()},pickmail(v){const m=mail.list[+v];hide();draft=newTask({text:m.subject.replace(/^((re|fwd?):\s*)+/i,''),date:TODAY,details:m.snippet||'',source:{type:'gmail',url:m.url,subject:m.subject}});show('task','')},
+ saveevent(v,el){saveEvent(el)},eventtodo(){const e=draft,t=newTask({text:$('#f1').value.trim()||e.title,date:$('#f2').value,time:$('#f3').value});hide();mutate(()=>{D.tasks.push(t)},'Added to '+stk(t.s).name);nextEvent()},
+ openfile(v){openFile(v)},mic(v,el){speak(el)},copy(v,el){copyText(v,el)},unlink(){Cloud.disconnect();ES.sync();loadCalendars();drawSheet()},resync(){Cloud.sync();Cloud.flush();loadCalendars()},later(){Cloud.write('nolink',true);render()},calscope(v){const [i,x]=v.split('|'),id=Cal.list[+i].id,st=Store.settings,no=a=>(a||[]).filter(k=>k!==id);Store.setSettings({...st,hide:x==='hide'?[...no(st.hide),id]:no(st.hide),work:x==='work'?[...no(st.work),id]:no(st.work)});render();loadEvents(true)},newsticky(){show('new')},hide,
+ setdate(v,el){$('#f2').value=v;if(!v)$('#f3').value='';$$('.seg button',el.closest('.sheet')).forEach(b=>b.classList.toggle('on',b===el))},
+ savetask(v){const g=i=>$('#f'+i).value,x=g(1).trim();if(!x)return;const o={text:x,date:g(2)||(g(3)||g(5)?TODAY:''),time:g(3),s:g(4),repeat:g(5),details:g(6).trim()},n=draft;hide();if(n){mutate(()=>{D.tasks.push({...n,...o})},'Added to '+stk(o.s).name);return}mutate(()=>{const t=tsk(v);if(t.date!==o.date)o.monthDay=null;Object.assign(t,o)},'Saved')},
+ deltask(v){hide();mutate(()=>{D.tasks=D.tasks.filter(t=>t.id!==v);for(const k in D.plans)D.plans[k]=D.plans[k].filter(b=>b.t!==v)},'To-do deleted')},
+ plen(v){const id=sheet.v;hide();setPlan(pSize(plan(),id,+v),'Length changed')},
+ psave(v){const m=hm($('#f1').value||'0:0'),b=plan().find(b=>b.id===v);hide();if(m!==b.start)setPlan(pPut(plan(),b,m),'Moved')},
+ prem(v){hide();mutate(()=>{D.plans[day]=plan().filter(b=>b.id!==v)},'Taken off the plan')},
+ color(v){mutate(()=>{stk(sheet.v).color=+v})},ssize(v){const [w,h]=v.split('|').map(Number);mutate(()=>{Object.assign(stk(sheet.v),{w,h})})},sscope(v){mutate(()=>{stk(sheet.v).scope=v})},
+ delsticky(v){const s=stk(v);hide();open=null;mutate(()=>{D.stickies=D.stickies.filter(x=>x!==s);const ids=D.tasks.filter(t=>t.s===v).map(t=>t.id);D.tasks=D.tasks.filter(t=>t.s!==v);for(const k in D.plans)D.plans[k]=D.plans[k].filter(b=>!ids.includes(b.t))},s.name+' deleted')},
+ nscope(v,el){$$('#nsc button').forEach(b=>b.classList.toggle('on',b===el))},
+ mksticky(){const n=$('#f1').value.trim();if(!n){$('#f1').focus();return}const s=blank(n,$('#nsc .on').dataset.v);hide();mutate(()=>{D.stickies.push(s)});if(!inS(s.scope)){ui.scope='all'}A.open(s.id)},
+ review(v){hide();startRev(v)},rclose(){rev=null;$('.rev')?.remove();render();ES.sync()},rflip(){flipC()},rlang(){ui.esFirst=!ui.esFirst;rev.flip=false;save();drawRev();$('.rl')?.focus()},rmiss(){grade(false)},rgot(){grade(true)},
+ tail,addtable(){show('table')},mktable(v){const [c,w]=v.split('|').map(Number);hide();makeTable(c,w)},
+ addrow(v){hide();const b=findB(v).b,n=b.cells.length;mutate(()=>{b.cells.push(Array(b.cells[0].length).fill(''))});goCell(v,n,0)},
+ addcol(v){hide();const b=findB(v).b,n=b.cells[0].length;if(n>=12){toast('Twelve columns is the most.');return}mutate(()=>{b.cells.forEach(r=>r.push(''))});goCell(v,0,n)},
+ delrow(v){hide();const b=findB(v).b,i=cellAt(b)?.[0]??b.cells.length-1;mutate(()=>{b.cells.splice(i,1)},'Row deleted')},delcol(v){hide();const b=findB(v).b,i=cellAt(b)?.[1]??b.cells[0].length-1;mutate(()=>{b.cells.forEach(r=>r.splice(i,1))},'Column deleted')},
+ headrow(v){hide();mutate(()=>{const b=findB(v).b;b.head=!b.head})},ftag(v){show('ftag',v)},savetag(v){const x=$('#f1').value.trim();hide();mutate(()=>{findB(v).b.tag=x},'Tag saved')},
+ color2(v){ui.color=v;save();render()},addphoto(){pickTo=null;pick.click()},morephotos(v){hide();pickTo={block:v};pick.click()},addlink(){show('link')},
+ doLink(v){hide();mutate(()=>{stk(open).rows.push(R([L(v)]))},'Linked '+stk(v).name)},
+ mktasks(v){const f=findB(v),l=f.b.text.split('\n').map(x=>x.replace(/^\s*(?:[-*•]|\[ ?\])\s*/,'').trim()).filter(Boolean);hide();if(l.length)mutate(()=>{l.forEach(x=>{const p=parseTask(x,open);D.tasks.push(newTask({text:p.text,date:p.date,time:p.time,repeat:p.repeat,s:open}))});f.r.blocks.splice(f.bi,1);delete f.r.split},l.length+(l.length>1?' to-dos made':' to-do made'))},
+ splitset(v){const f=findB(v);hide();mutate(()=>{const ps=f.b.photos;f.r.blocks.splice(f.bi,1);delete f.r.split;const rows=[];for(let i=0;i<ps.length;i+=wide()?3:2)rows.push(R(ps.slice(i,i+(wide()?3:2)).map(p=>S(p)),{rh:f.r.rh}));f.s.rows.splice(f.ri+1,0,...rows)},'Split into single photos')},
+ beside(v){const f=findB(v),up=f.s.rows[f.ri-1];hide();if(up.blocks.length>2){toast('Three side by side is the most that fits.');return}mutate(()=>{f.r.blocks.splice(f.bi,1);delete f.r.split;up.blocks.push(f.b);delete up.split},'Placed side by side')},
+ ownrow(v){const f=findB(v);hide();mutate(()=>{f.r.blocks.splice(f.bi,1);delete f.r.split;f.s.rows.splice(f.ri+1,0,R([f.b],{rh:f.r.rh}))},'Moved')},
+ moveb(v){show('moveb',v)},delb(v){hide();mutate(()=>{const f=findB(v);f.r.blocks.splice(f.bi,1);delete f.r.split},'Deleted')},
+ doMove(v){const {k,v:id}=sheet,s=stk(v);hide();view=null;mutate(()=>{if(k==='movep'){const f=findP(id);f.b.photos.splice(f.i,1);s.rows.push(R([S(f.p)]))}else{const f=findB(id);f.r.blocks.splice(f.bi,1);delete f.r.split;s.rows.push(R([f.b],{rh:f.r.rh}))}},'Moved to '+s.name)},
+ dark(v){ui.dark=!!+v;save();render()},fs(v){ui.fs=+v;save();render()},
+ photo(v){view={id:v};drawView()},vclose(){view=null;$('.viewer')?.remove()},vgo(v){vgo(+v)},vpick(v){view={id:v};drawView()},
+ vmove(){const id=view.id;view=null;$('.viewer').remove();show('movep',id)},
+ vdel(){const v=viewSet(),i=v.all.findIndex(p=>p.id===view.id),n=v.all[i+1]||v.all[i-1];view=n?{id:n.id}:null;const id=v.all[i].id;mutate(()=>{const f=findP(id);f.b.photos.splice(f.i,1)},'Photo deleted')}
 };
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const cleanTodo = t => ({title: t.title.trim().slice(0, 500), due: t.due || null, time: t.due && t.time ? t.time : null, repeat: t.due ? t.repeat || 'none' : 'none', details: t.details || '', done: !!t.done, doneAt: t.doneAt || null, createdAt: t.createdAt || Date.now(), eventId: t.eventId || null, monthDay: t.repeat === 'monthly' && t.due ? t.monthDay || day(t.due).getDate() : null, source: t.source || null});
-
-let toastT;
-function toast(msg, label, fn) {
-  const el = $('toast'); el.textContent = ''; el.append(Object.assign(document.createElement('span'), {textContent: msg}));
-  el.append(Object.assign(document.createElement('button'), {textContent: label || 'OK', onclick: () => { el.hidden = true; fn?.(); }}));
-  el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 7000);
-}
-
-// ---------- calendar ----------
-const netErr = (e, what) => ({not_connected: `Connect your Google account to see ${what} here.`, offline: `You’re offline. ${what[0].toUpperCase() + what.slice(1)} will load when you’re back.`, bad_key: 'Your sync key was refused. Open Settings and connect again.', unreachable: 'Your Google script didn’t answer. Try again in a minute.'}[e?.code] || `Google didn’t send ${what}. Try again.`);
-const isPrimary = c => !!c?.primary;
-const shown = () => S.cals.filter(c => !(S.settings.hide || []).includes(c.id) && !/holiday/.test(c.id));
-const weekStart = s => plus(s, -((day(s).getDay() + 6) % 7));
-
-async function loadCalendars() {
-  if (!Cloud.link()) { S.calState = 'off'; S.cals = []; S.events = {}; return render(); }
-  if (!S.cals.length) { S.calState = 'loading'; render(); }
-  try {
-    S.cals = (await Cloud.call('list_calendars')).calendars.map(c => ({id: String(c.id), primary: !!c.primary, canWrite: !!c.canWrite, name: c.primary ? 'My calendar' : String(c.summary || c.id)}));
-    S.calState = 'ok'; await Cloud.flush(); await loadEvents(true);
-  } catch (e) { S.calState = netErr(e, 'your calendar'); render(); }
-}
-// Events stay in memory only. They are never written to this device or to the sheet.
-let evRun = 0; const fetched = {};
-async function loadEvents(refresh) {
-  if (S.calState !== 'ok') return;
-  const ws = weekStart(S.day), run = ++evRun;
-  if (!refresh && S.events[ws] && Date.now() - fetched[ws] < 60000) return;
-  try {
-    const cals = shown(), r = await Cloud.call('list_events', {calendarIds: cals.map(c => c.id), timeMin: day(ws).toISOString(), timeMax: day(plus(ws, 7)).toISOString()});
-    const seen = new Set();
-    S.events[ws] = r.events.filter(e => { const k = (e.iCalUID || e.id) + (e.start?.dateTime || e.start?.date); if (e.status === 'cancelled' || seen.has(k)) return false; seen.add(k); return true; }).map(e => ({...e, cal: cals.find(c => c.id === e.calendarId)}));
-    fetched[ws] = Date.now(); if (run === evRun) S.evWarn = r.failed ? 'Some calendars didn’t load.' : '';
-  } catch (e) { if (run === evRun) S.evWarn = netErr(e, 'your calendar'); }
-  render();
-}
-function eventsOn(d) {
-  const mine = new Set(Object.values(S.todos).map(t => t.eventId).filter(Boolean));
-  return (S.events[weekStart(d)] || []).filter(e => !mine.has(e.id) && !mine.has(e.recurringEventId)).map(e => {
-    if (e.start?.date) return e.start.date <= d && d < (e.end?.date || plus(e.start.date, 1)) ? {...e, allDay: true} : null;
-    const a = new Date(e.start?.dateTime), b = new Date(e.end?.dateTime || a), d0 = day(d), d1 = day(plus(d, 1));
-    return a < d1 && (b > d0 || +a === +d0) ? {...e, a, b} : null;
-  }).filter(Boolean).sort((x, y) => (y.allDay || 0) - (x.allDay || 0) || x.a - y.a);
-}
-const stamp = (d, t, mins = 0) => { const [H, M] = t.split(':').map(Number), x = day(d); x.setHours(H, M + mins); return `${ymd(x)}T${p2(x.getHours())}:${p2(x.getMinutes())}:00`; };
-const at = (d, t, mins) => ({dateTime: stamp(d, t, mins), timeZone: TZ});
-const dropAlert = id => Cloud.later('delete_event', {id});
-const addAlert = t => Cloud.later('create_event', {id: t.eventId, summary: t.title, start: at(t.due, t.time), end: at(t.due, t.time, 15), free: true, alert: true, description: 'To-do from Super App', ...(t.repeat !== 'none' && {recurrence: ['RRULE:' + RRULE[t.repeat]]})}).then(did => did && loadEvents(true));
-
-// Saves a to-do and keeps its Google Calendar alert in step. The alert waits in line if this device is offline.
-async function saveTodo(id, raw) {
-  const old = S.todos[id], t = cleanTodo(raw);
-  if (!t.title) return false;
-  const same = old && ['title', 'due', 'time', 'repeat'].every(k => (old[k] || null) === (t[k] || null)), stale = !same && old?.eventId;
-  if (!same) t.eventId = null;
-  const alert = t.time && !t.eventId && !t.done && !!Cloud.link();
-  if (alert) t.eventId = Cloud.newEventId();
-  S.todos[id] = t; render();
-  if (!await put('todos', id, t)) { if (old) S.todos[id] = old; else delete S.todos[id]; render(); return false; }
-  if (alert) addAlert(t);
-  if (stale) dropAlert(stale);
-  if (t.time && !t.done && !Cloud.link()) toast('Saved without an alert. Connect your Google account to get alerts.', 'Connect', settings);
-  return true;
-}
-const muteAlert = (t, off) => t.eventId && t.repeat === 'none' && Cloud.later('update_event', {id: t.eventId, summary: (off ? '✓ ' : '') + t.title, alert: !off});
-
-function tick(id) {
-  const t = S.todos[id]; if (!t) return;
-  if (t.done) { const n = {...t, done: false, doneAt: null}; S.todos[id] = n; put('todos', id, n); muteAlert(n, false); return render(); }
-  if (t.repeat !== 'none' && t.due) {
-    const copy = newId(), n = {...t, due: nextDue(t)};
-    S.todos[id] = n; S.todos[copy] = {...t, repeat: 'none', eventId: null, done: true, doneAt: Date.now()};
-    put('todos', id, n); put('todos', copy, S.todos[copy]); render();
-    return toast(`Done. Next: ${relDay(n.due)}`, 'Undo', () => { S.todos[id] = t; delete S.todos[copy]; put('todos', id, t); put('todos', copy, null); render(); });
-  }
-  const n = {...t, done: true, doneAt: Date.now()};
-  S.todos[id] = n; put('todos', id, n); muteAlert(n, true); render();
-  toast('Done', 'Undo', () => tick(id));
-}
-async function removeTodo(id) {
-  const t = S.todos[id]; delete S.todos[id]; $('dlg').close(); render();
-  if (!await put('todos', id, null)) { S.todos[id] = t; return render(); }
-  if (t.eventId) dropAlert(t.eventId);
-  toast('To-do deleted', 'Undo', () => saveTodo(id, {...t, eventId: null}));
-}
-
-// ---------- views ----------
-const byDue = (a, b) => (a[1].due || '9').localeCompare(b[1].due || '9') || (a[1].time || '99').localeCompare(b[1].time || '99') || a[1].createdAt - b[1].createdAt;
-const openTodos = () => Object.entries(S.todos).filter(([, t]) => !t.done).sort(byDue);
-const doneTodos = () => Object.entries(S.todos).filter(([, t]) => t.done).sort((a, b) => b[1].doneAt - a[1].doneAt);
-function todoRow([id, t], ctx) {
-  const late = t.due && t.due < today() && !t.done, bits = [];
-  if (late) bits.push(`<span class="late">From ${h(relDay(t.due))}</span>`); else if (t.due && ctx !== 'day') bits.push(h(relDay(t.due)));
-  if (t.time) bits.push(clock(t.time));
-  if (t.repeat && t.repeat !== 'none') bits.push(REPEATS[t.repeat]);
-  if (t.source) bits.push('From email'); if (t.details) bits.push('Has details');
-  const noAlert = t.time && !t.eventId && !t.done && t.due >= today() && Cloud.link();
-  return `<div class="todo ${t.done ? 'done' : ''}"><button class="tick" data-a="tick" data-id="${h(id)}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}: ${h(t.title)}"><i></i></button><button class="body" data-a="edit" data-id="${h(id)}">${h(t.title)}${bits.length ? `<small>${bits.join(', ')}</small>` : ''}</button>${noAlert ? `<button class="alert" data-a="alert" data-id="${h(id)}">Add alert</button>` : ''}</div>`;
-}
-const group = (name, rows, none, ctx) => rows.length || none ? `<div class="group"><div class="head"><h2>${name}</h2><span class="small">${rows.length || ''}</span></div>${rows.map(r => todoRow(r, ctx)).join('') || `<p class="empty">${none}</p>`}</div>` : '';
-const dbWarn = () => S.sync === 'off' ? `<div class="warn"><span>To-dos and notes are saved on this device only.</span><button data-a="settings">Connect Google</button></div>` : S.sync === 'bad_key' ? '<div class="warn"><span>Your sync key was refused.</span><button data-a="settings">Fix it</button></div>' : S.sync === 'google' ? '<div class="warn"><span>Google couldn’t save your changes. They’re safe on this device.</span><button data-a="resync">Try again</button></div>' : '';
-
-function viewToday() {
-  const d = S.day, now = today(), ws = weekStart(d), evs = eventsOn(d), t = new Date();
-  const week = [...Array(7)].map((_, i) => { const x = plus(ws, i); return `<button data-a="day" data-d="${x}" class="${x === now ? 'now' : ''}" aria-pressed="${x === d}" aria-label="${fmt(x, {weekday: 'long', month: 'long', day: 'numeric'})}">${fmt(x, {weekday: 'short'})}<b>${day(x).getDate()}</b></button>`; }).join('');
-  let lined = d !== now, list = '';
-  for (const e of evs) {
-    if (!lined && !e.allDay && e.a > t) { list += '<div class="nowline" title="Now"></div>'; lined = true; }
-    const url = https(e.htmlLink), name = h(e.summary || 'Busy'), sub = [e.b && clock(p2(e.a.getHours()) + ':' + p2(e.a.getMinutes())) && 'until ' + clock(p2(e.b.getHours()) + ':' + p2(e.b.getMinutes())), !isPrimary(e.cal) && h(e.cal.name)].filter(Boolean).join(', ');
-    list += `<div class="ev ${e.b && e.b < t ? 'past' : ''}"><time>${e.allDay ? 'All day' : clock(p2(e.a.getHours()) + ':' + p2(e.a.getMinutes()))}</time><div>${url ? `<a href="${h(url)}" target="_blank" rel="noopener">${name}</a>` : `<span>${name}</span>`}${sub ? `<small>${sub}</small>` : ''}</div></div>`;
-  }
-  const cal = S.calState === 'off' ? '<p class="empty">Your Google Calendar shows here once it’s connected.</p>' : S.calState === 'loading' || (S.calState === 'ok' && !S.events[ws] && !S.evWarn) ? '<p class="empty">Loading events…</p>' : S.calState !== 'ok' ? `<div class="warn"><span>${h(S.calState)}</span><button data-a="recal">Try again</button></div>` : (S.evWarn ? `<div class="warn"><span>${S.evWarn}</span><button data-a="recal">Try again</button></div>` : '') + (list || (S.events[ws] ? '<p class="empty">Nothing on the calendar.</p>' : ''));
-  const due = openTodos().filter(([, x]) => x.due && (d === now ? x.due <= d : x.due === d)), fin = doneTodos().filter(([, x]) => ymd(new Date(x.doneAt)) === d), un = openTodos().filter(([, x]) => !x.due).length;
-  return `<div class="spread"><section><div class="date"><h1>${day(d).getDate()}</h1><p><b>${fmt(d, {weekday: 'long'})}</b>${fmt(d, {month: 'long', year: 'numeric'})}</p></div>
-  <div class="week"><button class="step" data-a="day" data-d="${plus(d, -7)}" aria-label="Previous week">‹</button>${week}<button class="step" data-a="day" data-d="${plus(d, 7)}" aria-label="Next week">›</button></div>
-  ${d !== now ? `<div class="warn"><button data-a="day" data-d="${now}">Back to today</button></div>` : ''}${cal}</section>
-  <section>${dbWarn()}${group('To do', due, d < now ? 'Nothing left from this day.' : 'Nothing due. Add something below.', 'day') + group('Done', fin, '', 'day')}${un ? `<button class="line" data-go="todo">${un} with no date</button>` : ''}</section></div>`;
-}
-function viewTodo() {
-  const n = today(), q = S.q.toLowerCase(), hit = ([, t]) => !q || (t.title + ' ' + t.details).toLowerCase().includes(q), o = openTodos().filter(hit), fin = doneTodos().filter(hit);
-  const parts = group('Today', o.filter(([, t]) => t.due && t.due <= n), '', 'day') + group('Next 7 days', o.filter(([, t]) => t.due > n && t.due <= plus(n, 7))) + group('Later', o.filter(([, t]) => t.due > plus(n, 7))) + group('No date', o.filter(([, t]) => !t.due));
-  return `<div class="cols">${dbWarn()}${parts || (`<p class="empty">${q ? 'No to-dos match.' : 'Your list is clear. Type or say something below to add to it.'}</p>`)}${fin.length ? `<button class="line" data-a="done" aria-expanded="${S.showDone}">${S.showDone ? 'Hide' : 'Show'} ${fin.length} done</button>${S.showDone ? '<div style="height:16px"></div>' + group('Done', fin.slice(0, 200)) : ''}` : ''}</div>`;
-}
-const folders = () => [...new Set(Object.values(S.notes).map(n => n.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-function viewNotes() {
-  const q = S.q.toLowerCase(), fs = folders(); if (S.folder && !fs.includes(S.folder)) S.folder = '';
-  const ns = Object.entries(S.notes).filter(([, n]) => (!S.folder || n.folder === S.folder) && (!q || [n.title, n.body, n.folder, ...(n.items || []).map(i => i.t)].join(' ').toLowerCase().includes(q))).sort((a, b) => (b[1].pinned || 0) - (a[1].pinned || 0) || b[1].updatedAt - a[1].updatedAt);
-  return `${fs.length ? `<div class="folders">${['', ...fs].map(f => `<button data-a="folder" data-f="${h(f)}" aria-pressed="${f === S.folder}">${h(f || 'All notes')}</button>`).join('')}</div>` : ''}${dbWarn()}<div class="notes">${ns.map(([id, n]) => `<div class="note c${n.color || 1}" data-a="note" data-id="${h(id)}"><button class="open">${h(n.title || 'Untitled')}</button>${n.kind === 'list' ? (n.items || []).slice(0, 12).map((x, i) => `<label class="${x.done ? 'off' : ''}"><input type="checkbox" data-a="nitem" data-id="${h(id)}" data-i="${i}" ${x.done ? 'checked' : ''}><span>${h(x.t)}</span></label>`).join('') + (n.items?.length > 12 ? `<small>${n.items.length - 12} more</small>` : '') : `<p>${h((n.body || '').slice(0, 420))}${n.body?.length > 420 ? '…' : ''}</p>`}${n.folder || n.pinned ? `<small>${h([n.pinned && 'Pinned', n.folder].filter(Boolean).join(', '))}</small>` : ''}</div>`).join('')}</div>${ns.length ? '' : `<p class="empty">${q ? 'No notes match.' : 'No notes yet. Start one with New note, or say “Note:” and your idea below.'}</p>`}`;
-}
-let shell = '';
-function render() {
-  document.querySelectorAll('nav button').forEach(b => b.dataset.go === S.view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  // The search field lives outside the redrawn part, so typing never loses focus.
-  if (shell !== S.view) {
-    shell = S.view;
-    $('view').innerHTML = S.view === 'today' ? '<div id="body"></div>' : `<div class="top"><h1>${S.view === 'todo' ? 'To-do' : 'Notes'}</h1><input id="q" type="search" placeholder="Search" aria-label="Search" value="${h(S.q)}">${S.view === 'todo' ? '<button class="line" data-a="mail">From Gmail</button><button class="main" data-a="newtodo">New to-do</button>' : '<button class="main" data-a="newnote">New note</button>'}</div><div id="body"></div>`;
-  }
-  const f = document.activeElement, key = f?.closest?.('#body') && f.dataset.a && `[data-a="${f.dataset.a}"]${f.dataset.id ? `[data-id="${CSS.escape(f.dataset.id)}"]` : ''}${f.dataset.d ? `[data-d="${f.dataset.d}"]` : ''}${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}`;
-  $('body').innerHTML = {today: viewToday, todo: viewTodo, notes: viewNotes}[S.view]();
-  if (key) $('body').querySelector(key)?.focus({preventScroll: true});
-}
-function go(v) { S.view = v; S.q = ''; shell = ''; render(); $('main').scrollTop = 0; }
-
-// ---------- forms ----------
-const opts = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${h(k)}" ${k === v ? 'selected' : ''}>${h(n)}</option>`).join('');
-const fld = (label, k, type, v, cls = '', extra = '') => `<label class="f ${cls}">${label}<input id="${extra}${k}" data-k="${k}" type="${type}" value="${h(v)}"></label>`;
-function todoFields(t, pre) {
-  return `<div class="fields">${fld('To-do', 'title', 'text', t.title, 'wide', pre)}${fld('Date', 'due', 'date', t.due, '', pre)}${fld('Time', 'time', 'time', t.time, '', pre)}<label class="f">Repeat<select id="${pre}repeat" data-k="repeat">${opts(REPEATS, t.repeat || 'none')}</select></label></div>`;
-}
-function openDlg(html, cls = '') { const d = $('dlg'); d.className = cls; d.innerHTML = html; if (!d.open) d.showModal(); }
-function editTodo(id, t) {
-  S.edit = {id, t: {repeat: 'none', title: '', ...t}}; const u = https(t.source?.url);
-  openDlg(`<form id="fTodo" data-form="todo"><h2>${S.todos[id] ? 'Edit to-do' : 'New to-do'}</h2>${todoFields(S.edit.t, 'e_')}<label class="f" style="margin-top:10px">Details<textarea id="e_details" data-k="details" rows="3">${h(t.details)}</textarea></label>${u ? `<p class="small" style="margin-top:10px"><a href="${h(u)}" target="_blank" rel="noopener">Open the email</a></p>` : ''}<p class="small" style="margin-top:10px">A to-do with a time also goes on Google Calendar, which sends the alert.</p><div class="acts"><button class="main">Save</button><button type="button" data-a="close">Cancel</button>${S.todos[id] ? `<button type="button" class="end quiet" data-a="deltodo" data-id="${h(id)}">Delete</button>` : ''}</div></form>`);
-}
-let noteT;
-function drawNote() {
-  const {id, n} = S.note;
-  openDlg(`<div data-form="note"><input class="nt" id="n_title" data-k="title" value="${h(n.title)}" placeholder="Title" aria-label="Title">${n.kind === 'list' ? `<div>${n.items.map((x, i) => `<div class="item ${x.done ? 'off' : ''}"><input type="checkbox" id="c_${i}" data-ci="${i}" ${x.done ? 'checked' : ''} aria-label="Done"><input type="text" id="t_${i}" data-ti="${i}" value="${h(x.t)}" aria-label="List item"></div>`).join('')}</div><button data-a="nadd" class="quiet" style="padding:0">Add item</button>` : `<textarea class="nb" id="n_body" data-k="body" placeholder="Write anything" aria-label="Note">${h(n.body)}</textarea>`}
-  <label class="f">Folder<input id="n_folder" data-k="folder" list="fl" value="${h(n.folder)}" placeholder="None"></label><datalist id="fl">${folders().map(f => `<option value="${h(f)}">`).join('')}</datalist>
-  <div class="acts">${['White', 'Yellow', 'Grey', 'Red'].map((c, i) => `<button class="sw" data-a="ncolor" data-c="${i + 1}" aria-label="${c}" aria-pressed="${(n.color || 1) === i + 1}"><i class="c${i + 1}"></i></button>`).join('')}<button data-a="nkind">${n.kind === 'list' ? 'Make text' : 'Make checklist'}</button><button data-a="npin">${n.pinned ? 'Unpin' : 'Pin'}</button></div>
-  <div class="acts"><button class="main" data-a="close">Done</button><button class="end quiet" data-a="delnote" data-id="${h(id)}">Delete</button></div></div>`, 'c' + (n.color || 1));
-}
-const openNote = (id, n) => { S.note = {id, n: {title: '', body: '', kind: 'text', items: [], folder: '', color: 1, pinned: false, createdAt: Date.now(), updatedAt: Date.now(), ...structuredClone(n)}, dirty: false}; drawNote(); };
-const noteChanged = () => { S.note.dirty = true; clearTimeout(noteT); noteT = setTimeout(flushNote, 700); };
-function flushNote() {
-  clearTimeout(noteT); const s = S.note; if (!s?.dirty) return; s.dirty = false; s.n.updatedAt = Date.now();
-  const n = structuredClone(s.n); n.folder = n.folder.trim();
-  if (!S.notes[s.id] && !n.title.trim() && !n.body.trim() && !n.items.some(i => i.t.trim())) return;
-  S.notes[s.id] = n; put('notes', s.id, n); render();
-}
-const SYNC = {ok: 'Synced with your Google account.', syncing: 'Syncing…', offline: 'Offline. Changes will sync when you’re back.', unreachable: 'Your Google script didn’t answer. Changes are safe on this device.', bad_key: 'Your sync key was refused. Disconnect, then connect again.', google: 'Google couldn’t save your changes. They’re safe on this device.'};
-function settings() {
-  const cs = S.cals.filter(c => !/holiday/.test(c.id)), others = cs.filter(c => !isPrimary(c) && c.canWrite), on = Cloud.link();
-  const link = on ? `<p id="syncLine" class="small" style="margin-top:6px">${h(SYNC[S.sync] || '')}</p><div class="acts"><button class="line" data-a="copycode">Copy code for another device</button><button class="end quiet" data-a="unlink">Disconnect</button></div><p class="small" style="margin-top:6px">The code opens your calendar and lists, so only paste it into this app.</p>`
-    : `<form data-form="link"><p class="small" style="margin:8px 0 12px">Connecting turns on your calendar, alerts, Gmail and sync between your Mac and iPhone. <a href="setup.html" target="_blank" rel="noopener">Set up the Google side</a> once, then paste what it gives you. On a second device, paste the copied code in the first box.</p><label class="f">Web app address or copied code<input id="l_url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label><label class="f" style="margin-top:10px">Key<input id="l_key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Not needed with a copied code"></label><p id="l_err" class="late small" role="alert" style="margin-top:8px"></p><div class="acts"><button class="main">Connect</button><button type="button" data-a="close">Not now</button></div></form>`;
-  openDlg(`<h2>Settings</h2><p style="margin:14px 0 0;font-weight:600">Google account</p>${link}${!on ? '' : S.calState !== 'ok' ? `<p class="empty">${h(S.calState === 'loading' ? 'Loading calendars…' : S.calState)}</p>` : `<p style="margin:22px 0 4px;font-weight:600">Calendars to show</p>${cs.map((c, i) => `<label style="display:flex;gap:10px;padding:9px 0"><input type="checkbox" id="s_${i}" data-cal="${h(c.id)}" ${(S.settings.hide || []).includes(c.id) ? '' : 'checked'}>${h(c.name)}</label>`).join('')}<label class="f" style="margin-top:10px">Joint calendar<select id="s_joint">${opts({'': 'Not set', ...Object.fromEntries(others.map(c => [c.id, c.name]))}, S.settings.joint || '')}</select></label><label class="f" style="margin-top:10px">Names that also mean the joint calendar<input id="s_people" value="${h(S.settings.people)}" placeholder="Separate names with commas"></label><p class="small" style="margin-top:8px">Events with “we” or one of these names go on the joint calendar. If that calendar isn’t listed, share it with this Google account first.</p>`}${on ? '<div class="acts"><button class="main" data-a="close">Done</button></div>' : ''}`);
-}
-async function connect(f) {
-  const b = f.querySelector('.main'), err = $('l_err'); b.disabled = true; b.textContent = 'Connecting…'; err.textContent = '';
-  try { await Cloud.connect($('l_url').value, $('l_key').value); $('dlg').close(); toast('Connected'); await loadCalendars(); }
-  catch (e) { err.textContent = {bad_link: 'That doesn’t look right. The address starts with https://script.google.com/macros/s/ and ends with /exec, and the key is 64 letters and numbers.', bad_key: 'The script answered, but the key doesn’t match. Copy it again.', offline: 'You’re offline.'}[e.code] || 'No answer from that address. In Apps Script, check that the web app’s access is set to Anyone.'; }
-  b.disabled = false; b.textContent = 'Connect';
-}
-async function searchMail() {
-  S.mail = 'loading'; drawMail(); const q = S.mailQ;
-  let out; try { out = (await Cloud.call('search_mail', {query: q.trim()})).threads.map(t => ({...t, url: https(t.url)})); }
-  catch (e) { out = netErr(e, 'your email'); }
-  if (q !== S.mailQ) return; S.mail = out;
-  if ($('dlg').open && $('mq')) drawMail();
-}
-function drawMail() {
-  const m = S.mail, out = m === 'loading' ? '<p class="empty">Loading email…</p>' : typeof m === 'string' ? `<p class="empty">${h(m)}</p>` : m?.length ? m.map((x, i) => `<button class="mail" data-a="pick" data-i="${i}">${h(x.subject)}<small>${h(x.from)}</small></button>`).join('') : '<p class="empty">No email matches.</p>';
-  if ($('mq') && $('dlg').open) return $('mout').innerHTML = out;
-  openDlg(`<h2>Make a to-do from an email</h2><form data-form="mail" class="cap" style="padding-bottom:4px"><input id="mq" type="search" value="${h(S.mailQ)}" placeholder="Search Gmail" aria-label="Search Gmail"><button class="line">Search</button></form><div id="mout">${out}</div><div class="acts"><button data-a="close">Cancel</button></div>`);
-}
-
-// ---------- capture: text in, drafts out, nothing saved until Save ----------
-function toDraft(x) {
-  const title = String(x?.title || '').trim();
-  if (x?.type === 'event' && isDate(x.date)) return {type: 'event', title, date: x.date, start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', cal: x.joint && S.settings.joint ? S.settings.joint : '', wantJoint: !!x.joint && !S.settings.joint};
-  if (x?.type === 'note') return {type: 'note', title, body: Array.isArray(x.list) && x.list.length ? x.list.join('\n') : String(x.body || ''), list: !!(Array.isArray(x.list) && x.list.length), folder: String(x.folder || '')};
-  const due = isDate(x?.due) ? x.due : '';
-  return {type: 'todo', title, due, time: due && isTime(x?.time) ? x.time : '', repeat: due && REPEATS[x?.repeat] ? x.repeat : 'none'};
-}
-function capture(text) {
-  text = text.trim(); if (!text) return;
-  const {items} = parse(text, {folders: folders(), people: (S.settings.people || '').split(',')}), show = items.find(i => i.type === 'show');
-  if (show) { if (show.view === 'today') S.day = today(); go(show.view); loadEvents(); }
-  else S.drafts.push(...(items.length ? items.map(toDraft) : [{type: 'todo', title: text, due: '', time: '', repeat: 'none'}]));
-  $('capText').value = ''; $('toast').hidden = true; drawDrafts();
-}
-function drawDrafts() {
-  $('drafts').innerHTML = S.drafts.map((d, i) => {
-    const k = `d${i}_`, kind = `<label class="f">Save as<select id="${k}type" data-k="type">${opts({todo: 'To-do', event: 'Event', note: 'Note'}, d.type)}</select></label>`;
-    const f = d.type === 'todo' ? todoFields(d, k).replace('<div class="fields">', `<div class="fields">${kind}`).replace('f wide', 'f')
-      : d.type === 'event' ? `<div class="fields">${kind}${fld('Event', 'title', 'text', d.title, '', k)}${fld('Date', 'date', 'date', d.date, '', k)}${fld('Starts', 'start', 'time', d.start, '', k)}${fld('Ends', 'end', 'time', d.end, '', k)}<label class="f">Calendar<select id="${k}cal" data-k="cal">${opts(Object.fromEntries(S.cals.filter(c => c.canWrite).map(c => [isPrimary(c) ? '' : c.id, c.name])), d.cal)}</select></label></div>${d.wantJoint ? '<p class="small" style="margin-top:8px">No joint calendar is set, so this goes on the calendar above. You can choose one in Settings.</p>' : ''}`
-      : `<div class="fields">${kind}${fld('Title', 'title', 'text', d.title, '', k)}${fld('Folder', 'folder', 'text', d.folder, '', k)}<label class="f wide">${d.list ? 'Checklist, one per line' : 'Note'}<textarea id="${k}body" data-k="body" rows="3">${h(d.body)}</textarea></label></div>`;
-    return `<form class="draft" data-form="draft" data-i="${i}">${f}<div class="acts"><button class="main">Save</button><button type="button" data-a="drop" data-i="${i}">Discard</button><span class="small">Not saved yet</span></div></form>`;
-  }).join('');
-}
-async function saveDraft(i, btn) {
-  const d = S.drafts[i]; if (!d) return; btn.disabled = true; let ok = false;
-  if (!d.title.trim() && !d.body?.trim()) toast('Give it a title first.');
-  else if (d.type === 'todo') { if (d.time && !d.due) d.due = today(); ok = await saveTodo(newId(), d); }
-  else if (d.type === 'note') { const lines = d.body.split('\n').map(s => s.trim()).filter(Boolean), n = {title: d.title.trim(), body: d.list ? '' : d.body, kind: d.list ? 'list' : 'text', items: d.list ? lines.map(t => ({t, done: false})) : [], folder: (d.folder || '').trim(), color: 2, pinned: false, createdAt: Date.now(), updatedAt: Date.now()}, id = newId(); S.notes[id] = n; ok = await put('notes', id, n); if (!ok) delete S.notes[id]; }
-  else if (!isDate(d.date)) toast('Pick a date first.');
-  else if (!Cloud.link()) toast('Events are saved on Google Calendar, so connect that first.', 'Connect', settings);
-  else try {
-    let end = d.end ? stamp(d.date, d.end) : d.start && stamp(d.date, d.start, 60);
-    if (d.start && end <= stamp(d.date, d.start)) end = stamp(plus(d.date, 1), d.end);
-    d.eventId ||= Cloud.newEventId(); // the same id on a retry, so a lost reply can’t make a second event
-    await Cloud.call('create_event', {id: d.eventId, summary: d.title.trim(), ...(d.cal && {calendarId: d.cal}), ...(d.start ? {start: {dateTime: stamp(d.date, d.start), timeZone: TZ}, end: {dateTime: end, timeZone: TZ}} : {start: {date: d.date}, end: {date: plus(d.date, 1)}})});
-    ok = true; loadEvents(true);
-  } catch (e) { toast(e.code === 'offline' ? 'You’re offline. The draft is still here to save later.' : 'Google Calendar didn’t confirm that event. The draft is still here, and saving it again won’t make a second one.'); }
-  btn.disabled = false;
-  if (ok) { S.drafts.splice(S.drafts.indexOf(d), 1); drawDrafts(); render(); if ($('toast').hidden) toast(d.type === 'event' ? `Added to ${relDay(d.date)}` : d.type === 'note' ? 'Note saved' : d.due ? `Added for ${relDay(d.due)}` : 'Added with no date'); }
-}
-
-// ---------- events ----------
-const acts = {
-  settings, tick: d => tick(d.id), edit: d => editTodo(d.id, S.todos[d.id]), newtodo: () => editTodo(newId(), {due: today()}), close: () => $('dlg').close(),
-  alert: d => saveTodo(d.id, S.todos[d.id]), deltodo: d => removeTodo(d.id), done: () => { S.showDone = !S.showDone; render(); },
-  day: d => { S.day = d.d; render(); loadEvents(); }, recal: loadCalendars, folder: d => { S.folder = d.f; render(); }, drop: d => { S.drafts.splice(+d.i, 1); drawDrafts(); },
-  note: d => openNote(d.id, S.notes[d.id]), newnote: () => { openNote(newId(), {folder: S.folder, color: 2}); $('n_title').focus(); },
-  nadd: () => { S.note.n.items.push({t: '', done: false}); drawNote(); $('t_' + (S.note.n.items.length - 1)).focus(); },
-  ncolor: d => { S.note.n.color = +d.c; noteChanged(); drawNote(); }, npin: () => { S.note.n.pinned = !S.note.n.pinned; noteChanged(); drawNote(); },
-  nkind: () => { const n = S.note.n; if (n.kind === 'list') { n.body = n.items.map(i => i.t).join('\n'); n.items = []; n.kind = 'text'; } else { n.items = n.body.split('\n').filter(s => s.trim()).map(t => ({t, done: false})); if (!n.items.length) n.items.push({t: '', done: false}); n.body = ''; n.kind = 'list'; } noteChanged(); drawNote(); },
-  delnote: d => { const n = S.notes[d.id]; clearTimeout(noteT); S.note = null; $('dlg').close(); if (!n) return; delete S.notes[d.id]; put('notes', d.id, null); render(); toast('Note deleted', 'Undo', () => { S.notes[d.id] = n; put('notes', d.id, n); render(); }); },
-  resync: () => Cloud.sync(), unlink: () => { Cloud.disconnect(); loadCalendars(); settings(); },
-  copycode: () => navigator.clipboard.writeText(Cloud.code()).then(() => { $('syncLine').textContent = 'Copied. On the other device, open Settings and paste it.'; }, () => { $('syncLine').textContent = 'This browser blocked copying.'; }),
-  mail: () => { if (!Cloud.link()) return settings(); S.mailQ = ''; searchMail(); },
-  pick: d => { const m = S.mail[+d.i]; editTodo(newId(), {title: m.subject.replace(/^((re|fwd?):\s*)+/i, ''), due: today(), details: m.snippet, source: {type: 'gmail', url: m.url, subject: m.subject}}); },
-};
-document.addEventListener('click', e => {
-  const g = e.target.closest('[data-go]'); if (g) return go(g.dataset.go);
-  if (e.target.closest('.note label')) return;
-  const b = e.target.closest('[data-a]'); if (b && acts[b.dataset.a]) acts[b.dataset.a](b.dataset);
+document.addEventListener('click',e=>{
+ if(Date.now()-lastEnd<250){e.preventDefault();e.stopPropagation();return}
+ const t=e.target;if(t.classList.contains('shade')){hide();nextEvent();return}
+ let el=t.closest('[data-scope]');if(el){setScope(el.dataset.scope,el.closest('.toggle'));return}
+ if(el=t.closest('.grip')){show('block',el.closest('.blk').dataset.b);return}
+ if(el=t.closest('[data-a]')){A[el.dataset.a](el.dataset.v,el);return}
+ if(el=t.closest('[data-bl]')){if(!past())show('plan',el.dataset.bl);return}
+ if(t.closest('.stage img')){zoom(e);return}
+ if(el=t.closest('.card')){A.open(el.dataset.card);return}
+},true);
+document.addEventListener('dblclick',e=>{const g=e.target.closest('[data-gut]');if(g){ui[g.dataset.gut]={splitD:50,splitM:58,splitS:68}[g.dataset.gut];save();render()}});
+document.addEventListener('keydown',e=>{const t=e.target,typing=/INPUT|TEXTAREA|SELECT/.test(t.tagName);
+ if(rev){if(e.key==='Escape'){e.preventDefault();A.rclose()}else if(t.closest?.('.rl')&&(e.key===' '||e.key==='Enter'))return;else if(e.key===' '||e.key==='Enter'&&!t.closest?.('.rev button')){e.preventDefault();if(rev.q.length)flipC();else A.rclose()}else if(rev.flip&&(e.key==='1'||e.key==='2'))grade(e.key==='2');return}
+ if(e.key==='Escape'){if(drag)finish(false);else if(sheet)hide();else if(view)A.vclose();else if(typing)t.blur();else if(open)A.back();return}
+ if((e.metaKey||e.ctrlKey)&&e.key==='z'&&!typing){e.preventDefault();undo();return}
+ if(view&&/Arrow(Left|Right)/.test(e.key)){vgo(e.key==='ArrowLeft'?-1:1);return}
+ if(t.dataset?.gut&&/Arrow/.test(e.key)){e.preventDefault();const k=t.dataset.gut;ui[k]=clamp(ui[k]+(/Left|Up/.test(e.key)?-4:4),26,78);save();render();$('[data-gut]').focus();return}
+ if(t.classList?.contains('grip')&&/Arrow(Up|Down)/.test(e.key)){e.preventDefault();const id=t.closest('.blk').dataset.b,f=findB(id),n=f.ri+(e.key==='ArrowUp'?-1:1);if(f.s.rows[n]){mutate(()=>{f.s.rows.splice(f.ri,1);f.s.rows.splice(n,0,f.r)});$('[data-b="'+id+'"] .grip')?.focus()}return}
+ if(t.dataset?.bl&&/Arrow(Up|Down)/.test(e.key)&&!past()){e.preventDefault();const id=t.dataset.bl,b=plan().find(b=>b.id===id),d=e.key==='ArrowUp'?-15:15;setPlan(e.shiftKey?pSize(plan(),id,b.duration+d):pPut(plan(),b,b.start+d),'');$('[data-bl="'+id+'"]')?.focus();return}
+ if((e.key==='Enter'||e.key===' ')&&t.getAttribute?.('role')==='button'&&t.tagName!=='BUTTON'){e.preventDefault();t.click();return}
+ if(e.key==='Enter'&&t.id==='f1'&&sheet?.k==='new'){A.mksticky();return}
+ if(t.id==='sname'&&e.key==='Enter'){t.blur();return}
+ if(t.dataset?.c&&(e.key==='Tab'||e.key==='Enter'&&!e.shiftKey)){const [id,ys,xs]=t.dataset.c.split('|'),b=findB(id).b;let y=+ys,x=+xs;const w=b.cells[0].length;if(e.key==='Enter')y++;else if(e.shiftKey){x--;if(x<0){x=w-1;y--}}else{x++;if(x>=w){x=0;y++}}if(y<0)return;e.preventDefault();if(y>=b.cells.length)mutate(()=>{findB(id).b.cells.push(Array(w).fill(''))});goCell(id,y,x);return}
+ if(t.dataset?.t){const f=findB(t.dataset.t),p=t.selectionStart;
+  if(e.key==='Enter'){const a=t.value.lastIndexOf('\n',p-1)+1,z=(t.value.indexOf('\n',p)+1||t.value.length+1)-1,tm=t.value.slice(a,z).trim().match(/^\/(?:table\s*)?(\d{1,2})\s?[x×]\s?(\d{1,2})$/i),m=t.value.slice(a,z).match(/^\s*\[ ?\]\s*(.+)/);if(tm){e.preventDefault();f.b.text=(t.value.slice(0,a)+t.value.slice(z+1)).replace(/\n$/,'');const rid=f.r.id;makeTable(clamp(+tm[1],1,12),clamp(+tm[2],1,50),rid);if(!f.b.text.trim()&&findB(f.b.id)){const g=findB(f.b.id);g.r.blocks.splice(g.bi,1);tidy();save();render()}return}if(m){e.preventDefault();const x=parseTask(m[1],open);t.value=t.value.slice(0,a)+t.value.slice(z+1);f.b.text=t.value;t.setSelectionRange(a,a);mutate(()=>{D.tasks.push(newTask({text:x.text,date:x.date,time:x.time,repeat:x.repeat,s:open}))},'Made a to-do')}}
+  if(e.key==='Backspace'&&!t.value){e.preventDefault();const pr=f.s.rows[f.ri-1]?.blocks.at(-1);f.r.blocks.splice(f.bi,1);delete f.r.split;tidy();save();render();const n=pr&&$('[data-t="'+pr.id+'"]');n?.focus();n?.setSelectionRange(n.value.length,n.value.length)}}
 });
-document.addEventListener('submit', e => {
-  e.preventDefault(); const f = e.target;
-  if (f.id === 'cap') return capture($('capText').value);
-  if (f.dataset.form === 'draft') return saveDraft(+f.dataset.i, f.querySelector('.main'));
-  if (f.dataset.form === 'link') return connect(f);
-  if (f.dataset.form === 'mail') { S.mailQ = $('mq').value; return searchMail(); }
-  if (f.dataset.form === 'todo') { const {id, t} = S.edit; if (!t.title.trim()) return $('e_title').focus(); if (t.time && !t.due) t.due = today(); if (t.repeat !== 'none' && !t.due) t.due = today(); if (t.due !== S.todos[id]?.due) t.monthDay = null; const b = f.querySelector('.main'); b.disabled = true; saveTodo(id, t).then(ok => { b.disabled = false; if (ok) $('dlg').close(); }); }
-});
-document.addEventListener('input', e => {
-  const el = e.target, k = el.dataset.k, form = el.closest('[data-form]');
-    if (el.id === 'q') { S.q = el.value; return render(); }
-  if (!form) return;
-  if (form.dataset.form === 'draft') { S.drafts[+form.dataset.i][k] = el.value; }
-  if (form.dataset.form === 'todo') S.edit.t[k] = el.value;
-  if (form.dataset.form === 'note') { if (k) S.note.n[k] = el.value; if (el.dataset.ti) S.note.n.items[+el.dataset.ti].t = el.value; if (el.dataset.ci) { S.note.n.items[+el.dataset.ci].done = el.checked; el.parentElement.classList.toggle('off', el.checked); } noteChanged(); }
-});
-document.addEventListener('change', e => {
-  const el = e.target;
-  if (el.dataset.a === 'nitem') { const n = structuredClone(S.notes[el.dataset.id]); n.items[+el.dataset.i].done = el.checked; S.notes[el.dataset.id] = n; put('notes', el.dataset.id, n); render(); }
-  if (el.dataset.k === 'type') { const d = S.drafts[+el.closest('form').dataset.i], date = d.due || d.date || ''; Object.assign(d, {type: el.value, due: date, date: date || today(), time: d.time || d.start || '', start: d.start || d.time || '', end: d.end || '', cal: d.cal || '', repeat: d.repeat || 'none', body: d.body || '', folder: d.folder || ''}); drawDrafts(); }
-  if (el.dataset.cal || ['s_joint', 's_people'].includes(el.id)) { const s = {hide: [...(S.settings.hide || [])], joint: S.settings.joint || '', people: S.settings.people || ''}; if (el.id === 's_joint') s.joint = el.value; else if (el.id === 's_people') s.people = el.value.trim(); else s.hide = el.checked ? s.hide.filter(x => x !== el.dataset.cal) : [...s.hide, el.dataset.cal]; S.settings = s; put('settings', 'app', s); loadEvents(); }
-});
-document.addEventListener('keydown', e => {
-  const i = e.target.dataset?.ti; if (i === undefined) return; const it = S.note.n.items;
-  if (e.key === 'Enter') { e.preventDefault(); it.splice(+i + 1, 0, {t: '', done: false}); noteChanged(); drawNote(); $('t_' + (+i + 1)).focus(); }
-  if (e.key === 'Backspace' && !e.target.value && it.length > 1) { e.preventDefault(); it.splice(+i, 1); noteChanged(); drawNote(); $('t_' + Math.max(0, i - 1)).focus(); }
-});
-$('dlg').addEventListener('close', () => { if (S.note) { S.note.n.items = S.note.n.items.filter(i => i.t.trim()); flushNote(); S.note = null; } S.edit = null; });
-$('dlg').addEventListener('click', e => { if (e.target === $('dlg') && S.note) $('dlg').close(); });
-
-// ---------- start ----------
-// Fill in anything missing, so an odd or older saved item can't break the page.
-function load() {
-  const app = Cloud.items('settings').app; S.settings = {hide: [], joint: '', people: '', ...app};
-  S.todos = Object.fromEntries(Object.entries(Cloud.items('todos')).filter(([, t]) => typeof t.title === 'string').map(([id, t]) => [id, cleanTodo({...t, due: isDate(t.due) ? t.due : null, time: isTime(t.time) ? t.time : null, repeat: REPEATS[t.repeat] ? t.repeat : 'none', doneAt: t.doneAt || (t.done ? t.createdAt || 1 : null), createdAt: +t.createdAt || 1})]));
-  S.notes = Object.fromEntries(Object.entries(Cloud.items('notes')).map(([id, n]) => [id, {title: '', body: '', kind: 'text', folder: '', updatedAt: 1, ...n, color: [1, 2, 3, 4].includes(n.color) ? n.color : 1, items: Array.isArray(n.items) ? n.items.map(i => ({t: String(i?.t ?? ''), done: !!i?.done})) : []}]));
-}
-function startMic() {
-  const b = $('mic'), inp = $('capText'); let base = '', on = false;
-  const show = v => { on = v; b.setAttribute('aria-pressed', v); b.setAttribute('aria-label', v ? 'Stop' : 'Speak'); };
-  const m = Cloud.mic({start: () => show(true), text: t => { inp.value = base + t; }, stop: said => { show(false); if (said) capture(inp.value); },
-    error: () => { show(false); inp.focus(); toast('Voice isn’t available here. Tap the box and use the mic key on your keyboard.'); }});
-  if (!m) return;
-  b.hidden = false; b.onclick = () => { if (on) return m.stop(); base = inp.value ? inp.value.trimEnd() + ' ' : ''; m.start(); };
-}
-Cloud.listen({
-  data: () => { const hide = String(S.settings.hide); load(); render(); if (hide !== String(S.settings.hide)) loadEvents(true); },
-  status: s => { const was = S.sync; S.sync = s; if ($('syncLine')) $('syncLine').textContent = SYNC[s] || ''; if (was !== s && [was, s].some(x => ['off', 'bad_key', 'google'].includes(x))) render(); if (s === 'ok' && S.calState !== 'ok' && S.calState !== 'loading' && was !== 'off') loadCalendars(); },
-  gaveUp: job => toast(job.action === 'create_event' ? `The alert for “${job.input.summary}” wasn’t added.` : 'One alert on Google Calendar didn’t change.'),
-});
-S.sync = Cloud.link() ? 'syncing' : 'off'; load(); render(); startMic(); Cloud.sync(); loadCalendars();
-let last = today();
-const wake = () => { if (document.hidden) return; const n = today(); if (n !== last) { if (S.day === last) S.day = n; last = n; } render(); };
-setInterval(() => { wake(); if (!document.hidden) { Cloud.sync(); Cloud.flush(); } }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { flushNote(); Cloud.sync(); } else { wake(); Cloud.sync(); if (S.calState === 'ok') Cloud.flush().then(() => loadEvents()); } });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?app').catch(() => {});
-}
+/* page swipes change tabs on the phone; inside a sticky, swipe right goes back. In the viewer they change photo. */
+let sw=null,pin=null;const Z={z:1,x:0,y:0};
+const setZ=()=>{const i=$('.stage img');if(i){i.style.setProperty('--z',Z.z);i.style.setProperty('--x',Z.x+'px');i.style.setProperty('--y',Z.y+'px')}};
+function zoom(){Object.assign(Z,Z.z>1&&$('.stage img').style.getPropertyValue('--z')>1?{z:1,x:0,y:0}:{z:2.2,x:0,y:0});setZ()}
+document.addEventListener('touchstart',e=>{const t=e.target,a=e.touches[0];sw=null;
+ if(view&&e.touches.length===2){const b=e.touches[1];pin={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),z:+$('.stage img').style.getPropertyValue('--z')||1};return}
+ if(e.touches.length>1||sheet||rev||t.closest('.toggle,.gut,.grip,.rz,.vsz,.csz,.hnd,.chips,.strip,.tw,input'))return;const z=+($('.stage img')?.style.getPropertyValue('--z')||1);sw={x:a.clientX,y:a.clientY,ox:z>1?Z.x:0,oy:z>1?Z.y:0,z}},{passive:true});
+document.addEventListener('touchmove',e=>{const a=e.touches[0];if(pin&&e.touches[1]){const b=e.touches[1];Z.z=clamp(pin.z*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pin.d,1,4);if(Z.z===1)Z.x=Z.y=0;setZ();return}if(view&&sw?.z>1){Z.x=sw.ox+a.clientX-sw.x;Z.y=sw.oy+a.clientY-sw.y;setZ()}},{passive:true});
+document.addEventListener('touchend',e=>{if(pin){if(!e.touches.length)pin=null;return}if(!sw||drag?.live||Date.now()-lastEnd<250){sw=null;return}const a=e.changedTouches[0],dx=a.clientX-sw.x,dy=a.clientY-sw.y,z=sw.z;sw=null;if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.7||wide()&&!view)return;lastEnd=Date.now();
+ if(view){if(z<=1)vgo(dx<0?1:-1);return}if(open){if(dx>0)A.back();return}const i=NAV.findIndex(n=>n[0]===ui.view)+(dx<0?1:-1);if(NAV[i])A.nav(NAV[i][0])},{passive:true});
+let was=innerWidth,wasW=wide();addEventListener('resize',()=>{if(innerWidth===was)return;was=innerWidth;if(wide()!==wasW||!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)){wasW=wide();render()}});
+/* ---------- Google Calendar: events stay in memory only, never on this device or in the Sheet ---------- */
+const Cal={state:'off',list:[],weeks:{},at:{},warn:''};
+const netErr=(e,what)=>({not_connected:'Connect your Google account in Settings to see '+what+' here.',offline:'You’re offline. Try again when you’re back.',bad_key:'Your sync key was refused. Open Settings and connect again.',unreachable:'Your Google script didn’t answer. Try again in a minute.'}[e?.code]||'Google didn’t send '+what+'. Try again.');
+const week=d=>addD(d,-((new Date(d+'T12:00').getDay()+6)%7)),dayAt=d=>new Date(d+'T00:00');
+async function loadCalendars(){
+ if(!Cloud.link()){Object.assign(Cal,{state:'off',list:[],weeks:{},at:{},warn:''});soft();return}
+ if(!Cal.list.length)Cal.state='loading';
+ try{Cal.list=(await Cloud.call('list_calendars')).calendars.map(c=>({id:String(c.id),primary:!!c.primary,canWrite:!!c.canWrite,name:c.primary?'My calendar':String(c.summary||c.id)})).filter(c=>!/holiday/.test(c.id));Cal.state='ok';Cal.warn='';await Cloud.flush();await loadEvents(true);if(sheet?.k==='settings')drawSheet()}
+ catch(e){Cal.state='bad';Cal.warn=netErr(e,'your calendar');soft()}}
+let evRun=0;
+async function loadEvents(again){if(Cal.state!=='ok')return;const w=week(day),run=++evRun;if(!again&&Cal.weeks[w]&&Date.now()-Cal.at[w]<60000)return;
+ try{const cs=Cal.list.filter(c=>!(Store.settings.hide||[]).includes(c.id)),r=await Cloud.call('list_events',{calendarIds:cs.map(c=>c.id),timeMin:dayAt(w).toISOString(),timeMax:dayAt(addD(w,7)).toISOString()}),seen=new Set();
+  Cal.weeks[w]=r.events.filter(e=>{const k=(e.iCalUID||e.id)+(e.start?.dateTime||e.start?.date);if(e.status==='cancelled'||e.declined||seen.has(k))return false;seen.add(k);return true});Cal.at[w]=Date.now();if(run===evRun)Cal.warn=r.failed?'Some calendars didn’t load.':''}
+ catch(e){if(run===evRun)Cal.warn=netErr(e,'your calendar')}
+ soft()}
+function dayEvents(d){const mine=Store.alertIds(),a0=dayAt(d),a1=dayAt(addD(d,1));
+ return (Cal.weeks[week(d)]||[]).filter(e=>!mine.has(e.id)&&!mine.has(e.recurringEventId)).map(e=>{const c=Cal.list.find(c=>c.id===e.calendarId),o={id:'g'+e.calendarId+e.id,title:e.summary||'Busy',cal:c?.name||'Calendar',scope:(Store.settings.work||[]).includes(e.calendarId)?'work':'personal',free:!!e.free,url:/^https:/.test(e.htmlLink||'')?e.htmlLink:''};
+  if(e.start?.date)return e.start.date<=d&&d<(e.end?.date||addD(e.start.date,1))?{...o,allDay:true}:null;
+  const a=new Date(e.start?.dateTime),b=new Date(e.end?.dateTime||a);if(!(a<a1&&(b>a0||+a===+a0)))return null;if(a<=a0&&b>=a1)return {...o,allDay:true};
+  const s=a<a0?0:a.getHours()*60+a.getMinutes(),z=b>=a1?1440:b.getHours()*60+b.getMinutes();return {...o,start:s,duration:Math.max(15,z-s)}}).filter(Boolean)}
+const calNote=()=>Cal.warn?'<span class="cn">'+esc(Cal.warn)+' '+B('resync','Try again')+'</span>':'';
+async function saveEvent(el){const g=i=>$('#f'+i).value,e=draft;Object.assign(e,{title:g(1).trim(),date:g(2),start:g(3),end:g(4),cal:g(5)});const err=$('#everr');if(!e.title||!e.date){err.textContent='It needs a name and a date.';return}
+ el.disabled=true;el.textContent='Saving…';const at=(d,t,m)=>({dateTime:Store.stamp(d,t,m),timeZone:Store.TZ});let end=e.end?at(e.date,e.end):e.start&&at(e.date,e.start,60);if(e.end&&e.end<=e.start)end=at(addD(e.date,1),e.end);
+ e.id||=Cloud.newEventId(); /* the same id on a retry, so a lost reply can't make a second event */
+ try{await Cloud.call('create_event',{id:e.id,summary:e.title,...(e.cal&&{calendarId:e.cal}),...(e.start?{start:at(e.date,e.start),end}:{start:{date:e.date},end:{date:addD(e.date,1)}})});if(draft===e)hide();toast('On your calendar, '+when({date:e.date,time:e.start}));loadEvents(true);nextEvent()}
+ catch(x){if(draft===e&&$('#everr')){$('#everr').textContent=x.code==='offline'?'You’re offline, so this isn’t saved yet.':'Google Calendar didn’t confirm this. Saving again won’t make a second one.';el.disabled=false;el.textContent='Save event'}}}
+/* ---------- Gmail, read only ---------- */
+async function searchMail(){const m=mail;m.msg='Loading email…';show('mail');const q=m.q;try{const r=await Cloud.call('search_mail',{query:q.trim()});if(m.q!==q)return;m.list=r.threads.map(t=>({...t,url:/^https:/.test(t.url)?t.url:''}));m.msg=''}catch(e){m.msg=netErr(e,'your email')}if(sheet?.k==='mail'&&mail===m)drawSheet()}
+/* ---------- files ---------- */
+async function openFile(id){const b=findB(id).b;show('file',id);const me=sheet;
+ try{const f=await Files.get(id);if(b.size<4e5&&(/^text\/|json|xml/.test(b.mime)||/\.(md|markdown|txt|csv|json|vtt|srt|log)$/i.test(b.name)))me.text=(await f.text()).slice(0,1e5)}
+ catch(e){me.err=e.code==='missing'?'This file isn’t in Drive yet. Open the app on the device that added it, and give it a minute.':netErr(e,'the file')}
+ if(sheet===me)drawSheet()}
+/* ---------- mic: the words go in the box, so you see them before you add them ---------- */
+let mic=null;
+function speak(el){if(mic){mic.stop();return}const f=el.closest('form'),kind=f.dataset.form,v=f.dataset.v,box=()=>$$('[data-form="'+kind+'"]').find(x=>x.dataset.v===v&&x.offsetParent),base=$('input',f).value.trim();
+ const on=x=>{const b=box()&&$('.mic',box());b?.classList.toggle('on',x);b?.setAttribute('aria-label',x?'Stop':'Speak')};
+ mic=Cloud.mic({start:()=>on(true),text:t=>{const i=box()&&$('input',box());if(i){i.value=(base?base+' ':'')+t;i.dispatchEvent(new Event('input',{bubbles:true}))}},stop:()=>{on(false);mic=null;const i=box()&&$('input',box());i?.focus()},error:()=>{on(false);mic=null;toast('Voice isn’t available here. Tap the box and use the mic key on your keyboard.')}});mic?.start()}
+/* ---------- settings ---------- */
+const SYNC={off:'Not connected.',ok:'Synced with your Google account.',syncing:'Syncing…',offline:'Offline. Changes will sync when you’re back.',unreachable:'Your Google script didn’t answer. Changes are safe on this device.',bad_key:'Your sync key was refused. Disconnect, then connect again.',google:'Google couldn’t save your changes. They’re safe on this device.'};
+function settingsHTML(){const on=Cloud.link(),st=Store.settings,sc=c=>(st.hide||[]).includes(c.id)?'hide':(st.work||[]).includes(c.id)?'work':'personal';
+ return '<label>Colors</label><div class="cwl">'+cwBtns(1)+'</div><label>Appearance</label><div class="seg">'+B('dark','Light',{v:0,c:ui.dark?'':'on'})+B('dark','Dark',{v:1,c:ui.dark?'on':''})+'</div><label>Text size</label><div class="seg">'+[['Small',.93],['Regular',1],['Large',1.12]].map(([n,x])=>B('fs',n,{v:x,c:ui.fs===x?'on':''})).join('')+'</div>'
+ +'<h3>Google account</h3>'+(on?'<p class="note" id="syncLine">'+esc(SYNC[Cloud.status()]||'')+'</p>'+(Cloud.old()?'<p class="note"><b>Your Google script needs an update</b> to sync stickies, photos, files and Spanish. <a href="setup.html#update" target="_blank" rel="noopener">See the steps</a></p>':'')
+  +act('copy','link','Copy code for another device','code')+act('copy','mic','Copy the Siri key','siri')+'<p class="note" style="padding:0 10px">The code opens everything here, so paste it only into this app. The Siri key can only add to-dos. <a href="setup.html#siri" target="_blank" rel="noopener">Siri steps</a></p>'
+  +(Cal.state==='ok'?'<label>Calendars</label>'+Cal.list.map((c,i)=>'<div class="calrow"><span>'+esc(c.name)+'</span><div class="seg">'+[['Personal','personal'],['Work','work'],['Hide','hide']].map(([n,x])=>B('calscope',n,{v:i+'|'+x,c:sc(c)===x?'on':''})).join('')+'</div></div>').join('')+'<label for="s_joint">Joint calendar</label><select class="fld" id="s_joint"><option value="">Not set</option>'+Cal.list.filter(c=>!c.primary&&c.canWrite).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===st.joint?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select><label for="s_people">Names that also mean the joint calendar</label><input class="fld" id="s_people" value="'+esc(st.people)+'" placeholder="Separate names with commas">':'<p class="note">'+esc(Cal.warn||'Loading calendars…')+'</p>')
+  +'<div style="margin-top:12px">'+act('unlink','x','Disconnect this device','','red')+'</div>'
+ :'<form data-form="link"><p class="note">Connecting turns on your calendar, alerts, Gmail, Spanish cards, and sync between your Mac and iPhone. <a href="setup.html" target="_blank" rel="noopener">Set up the Google side</a> once, then paste what it gives you. On a second device, paste the copied code in the first box.</p><label for="l_url">Web app address or copied code</label><input class="fld" id="l_url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"><label for="l_key">Key</label><input class="fld" id="l_key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Not needed with a copied code"><p class="note" id="l_err" role="alert" style="color:var(--late)"></p><div class="foot"><span></span><button class="pill pri">Connect</button></div></form>')}
+async function connect(f){const b=$('.pri',f),err=$('#l_err');b.disabled=true;b.textContent='Connecting…';err.textContent='';
+ try{await Cloud.connect($('#l_url').value,$('#l_key').value);Store.addAlerts();hide();toast('Connected');refresh();loadCalendars();ES.sync()}
+ catch(e){err.textContent={bad_link:'That doesn’t look right. The address starts with https://script.google.com/macros/s/ and ends with /exec, and the key is 64 letters and numbers.',bad_key:'The script answered, but the key doesn’t match. Copy it again.',offline:'You’re offline.'}[e.code]||'No answer from that address. In Apps Script, check that the web app’s access is set to Anyone.';b.disabled=false;b.textContent='Connect'}}
+async function copyText(v,el){const say=t=>{const n=el.lastChild;const was=n.textContent;n.textContent=t;setTimeout(()=>{n.textContent=was},2500)};
+ try{let text=Cloud.code();if(v==='siri'){const get=Cloud.call('siri_key').then(r=>r.key);if(window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'text/plain':get.then(k=>new Blob([k],{type:'text/plain'}))})]);say('Copied');return}text=await get}await navigator.clipboard.writeText(text);say('Copied')}
+ catch(e){say(e?.code==='bad_action'||Cloud.old()?'Update your Google script first':'That didn’t copy. Try again.')}}
+/* One line under the header, only when something needs you. */
+function notice(){const s=Cloud.status(),x=s==='bad_key'?['Your sync key was refused.','settings','Fix it']:s==='google'?['Google couldn’t save your changes. They’re safe on this device.','resync','Try again']:Cloud.link()&&Cloud.old()?['Update your Google script to sync stickies, photos and files. They’re only on this device for now.','settings','See how']:!Cloud.link()&&!Cloud.read('nolink',false)?['Everything is saved on this device only.','settings','Connect Google']:null;
+ return x?'<div class="notice" role="status"><span>'+x[0]+'</span>'+B(x[1],x[2])+(x[2]==='Connect Google'?B('later',ic('x'),{c:'ib',l:'Hide this'}):'')+'</div>':''}
+/* ---------- start, and changes from other devices ---------- */
+/* Redraw only when it can't interrupt a drag, or a form that's being filled in. */
+let stale=false;
+const busyUI=()=>drag||sheet&&!['settings','file'].includes(sheet.k)||mic||document.activeElement?.closest?.('.addrow')&&document.activeElement.value||document.activeElement?.id==='sname'||document.activeElement?.closest?.('.sheet form');
+function soft(){if(busyUI()){stale=true;return}stale=false;const f=document.activeElement?.closest?.('.addrow')?.dataset.form;render();if(f)$('[data-form="'+f+'"] input')?.focus({preventScroll:true})}
+function refresh(){if(drag){stale=true;return}Store.flush();Store.load();D=Store.D;undoSnap=null;if(toastS?.u){toastS=null;$('.toast')?.remove()}if(open&&!stk(open))open=null;soft()}
+setInterval(()=>{if(stale&&!busyUI())refresh()},1000);
+let lastSync='';
+Cloud.listen({data:refresh,connect:Store.meet,status:s=>{const l=$('#syncLine');if(l)l.textContent=SYNC[s]||'';const was=lastSync;lastSync=s;if([was,s].some(x=>['off','bad_key','google'].includes(x))&&was!==s||s==='ok'&&Cloud.old()!==!!$('.notice'))soft();if(s==='ok'&&Cal.state==='bad')loadCalendars()},
+ gaveUp:j=>toast(j.action==='create_event'?'The alert for “'+j.input.summary+'” wasn’t added.':/_file$/.test(j.action)?'One file change didn’t reach Drive.':'One alert on Google Calendar didn’t change.')});
+let told=false;Store.onNoAlert(()=>told||(told=true)&&setTimeout(()=>toast('Saved without an alert. Connect Google in Settings to get alerts.'),50));
+ES.listen(()=>{if(!rev)soft()});
+function wake(){if(document.hidden)return;const n=iso(new Date());if(n!==TODAY){const was=TODAY;TODAY=n;if(day===was)day=n;soft();loadEvents()}else if(!drag&&ui.view==='today'&&!open)reTL();Cloud.sync();Cloud.flush();if(Date.now()-ES.at()>6e5&&!rev)ES.sync()}
+setInterval(wake,60000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){Store.flush();Cloud.sync()}else{wake();loadEvents()}});
+addEventListener('pagehide',()=>Store.flush());
+document.fonts?.ready.then(fit);
+Store.load();D=Store.D;render();Cloud.sync();loadCalendars();ES.sync();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?app').catch(()=>{});
