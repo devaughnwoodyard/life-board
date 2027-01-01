@@ -1,6 +1,6 @@
 // Opens DW Planner offline. Network first for the app's own files, so updates arrive when online.
 // Raise the number when files change.
-const CACHE = 'superapp-7';
+const CACHE = 'superapp-8';
 const FILES = ['./', './style.css', './app.js', './store.js', './data.js', './parse.js', './manifest.webmanifest', './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon.svg',
   './fonts/inter-400.woff', './fonts/inter-700.woff', './fonts/manrope-400.woff', './fonts/manrope-700.woff'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
