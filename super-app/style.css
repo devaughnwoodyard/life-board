@@ -233,7 +233,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 .viewer .stage .ib{position:absolute;top:50%;margin-top:-22px;z-index:1;background:rgba(255,255,255,.12)}.viewer .pv{left:14px}.viewer .nx{right:14px}
 .strip{display:flex;gap:8px;justify-content:safe center;padding:12px 16px calc(16px + env(safe-area-inset-bottom));overflow:auto;flex:none}
 .strip .ph{width:54px;height:54px;flex:none;opacity:.55;cursor:pointer}.strip .ph.on{opacity:1;outline:2px solid #fff}
-.tabs,.tools{display:none}
+.tabs{display:none}
 
 @media(max-width:1080px) and (min-width:820px){.sidebar{width:172px}.toggle{--w:86px}.top,.content{padding-left:16px;padding-right:16px}.top .lbl{display:none}}
 @media(max-width:819px){
@@ -243,7 +243,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
  .top.st{grid-template-columns:40px 1fr 40px}
  .toggle{--w:86px}.content{padding:2px 14px 18px}.content.fixed{padding-bottom:10px}
  .mh{display:flex;align-items:center;gap:6px;padding:2px 4px 8px;flex:none}.mh h1{font-size:22px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 18px calc(6px + env(safe-area-inset-bottom));flex:none;background:var(--side);box-shadow:0 -6px 20px rgba(var(--sh),.08)}
+ .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:6px 18px calc(6px + env(safe-area-inset-bottom));flex:none;background:var(--side);box-shadow:0 -6px 20px rgba(var(--sh),.08)}
  .tabs button{height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:12px;font-weight:600;border-radius:18px}
  .tabs button.on{color:var(--accent)}.tabs svg{width:21px;height:21px}
  .board{gap:11px}.card{border-radius:19px;cursor:default}.cells i{border-radius:19px}.chead{padding:5px 2px 0 13px}.chead .sname{font-size:16px}.cbody{padding:0 11px}.cl{gap:7px;padding:4px 0}
@@ -258,14 +258,12 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
  .ph .pg{display:none}.vsz,.csz{opacity:.55}.csz{width:22px;margin-left:-11px}.vsz:after{width:30px;height:4px}.csz:after{width:4px;height:26px}
  .blk textarea{font-size:calc(16px*var(--fs))}.tail{min-height:120px}.tail span{opacity:1}
  .stpage{display:flex;flex-direction:column;min-height:100%}.stpage .todos{margin:0 0 12px;padding:4px 6px;border-radius:20px;background:color-mix(in srgb,var(--tag) 55%,var(--paper));box-shadow:var(--s1)}.stpage .todos .addrow{margin:2px 4px 6px;background:color-mix(in srgb,var(--paper) 60%,transparent)}
- .tools{display:flex;justify-content:center;gap:4px;padding:6px 14px calc(8px + env(safe-area-inset-bottom));flex:none;background:var(--side)}
- .tools button{display:flex;align-items:center;gap:7px;height:46px;padding:0 15px;border-radius:23px;font-weight:600}.tools svg{width:19px;height:19px}
  .shade{place-items:end center;padding:0}.sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}.act{min-height:48px}
  .toast{bottom:calc(78px + env(safe-area-inset-bottom));width:max-content}
 }
 /* Keyboard open: sheets sit at the top of what still shows, and everything else makes room. The space at the bottom is for Safari's floating address bar. */
 @media(max-width:819px){
- .kb .app{top:var(--vt);bottom:auto;height:var(--vh)}.kb .tabs,.kb .tools{display:none}
+ .kb .app{top:var(--vt);bottom:auto;height:var(--vh)}.kb .tabs{display:none}
  .kb .shade{place-items:start center}.kb .sheet{border-radius:0 0 28px 28px;padding:calc(14px + env(safe-area-inset-top)) 18px 16px;max-height:calc(100% - 52px)}
  .kb .content{padding-bottom:56px;scroll-padding-bottom:56px}.kb .sheet{scroll-padding:16px}.kb .panes.split:has(.pane:focus-within)>:not(:focus-within){display:none}.kb .panes.split .pane:focus-within{flex:1 1 auto}
  .kb .toast{top:calc(8px + env(safe-area-inset-top));bottom:auto}
@@ -304,8 +302,7 @@ tfoot td{padding:7px 10px!important;font-weight:700;font-variant-numeric:tabular
 .ftag{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:var(--paper);box-shadow:var(--s1);font-size:.92em;font-weight:600;max-width:46%}.ftag svg{width:14px;height:14px;color:var(--muted)}.ftag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cl.fil{align-items:center}.cl.fil svg{width:15px;height:15px}
 .ghost .tadd{display:none}
-@media(max-width:819px){.blk .tw textarea{font-size:calc(16px*var(--fs));padding:8px 10px;min-height:40px}.pickg button{height:27px}.tools button{padding:0 11px;gap:6px}.tadd{opacity:0}.tadd.c{right:-7px}.ftag{height:38px;border-radius:19px}}
-@media(max-width:350px){.tools button{padding:0 7px;font-size:13px}}
+@media(max-width:819px){.blk .tw textarea{font-size:calc(16px*var(--fs));padding:8px 10px;min-height:40px}.pickg button{height:27px}.tadd{opacity:0}.tadd.c{right:-7px}.ftag{height:38px;border-radius:19px}}
 
 @media(max-width:899px) and (min-width:820px){.toggle{--w:70px}.top{gap:8px}}
 /* flashcards */
@@ -354,3 +351,23 @@ tfoot td{padding:7px 10px!important;font-weight:700;font-variant-numeric:tabular
 .calrow{padding:7px 0}.calrow>span{display:block;margin-bottom:5px;overflow-wrap:anywhere}.act2{margin-top:10px}.rsum .ra{justify-content:center}.rsum .ra .pill{flex:0 1 auto}
 .app:has(.shade) .toast{z-index:1}
 @media(min-width:820px){.todolist .task{padding-top:4px;padding-bottom:4px}}
+
+/* add buttons, inside the note */
+.nbar{display:flex;gap:4px;padding:10px 14px 6px;flex:none;overflow-x:auto;scrollbar-width:none}
+.nbar button{display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:17px;font-weight:600;color:var(--muted);flex:none}.nbar button:hover{background:color-mix(in srgb,var(--side) 50%,transparent);color:var(--ink)}.nbar svg{width:17px;height:17px}
+@media(max-width:819px){.nbar{position:sticky;top:-2px;z-index:5;margin:0 -4px 6px;padding:4px;gap:0;border-radius:23px;background:var(--paper);box-shadow:var(--s1)}.nbar button{flex:1 0 auto;justify-content:center;height:42px;padding:0 9px;gap:6px;color:var(--ink);border-radius:21px}.content:has(.nbar){scroll-padding-top:60px}}
+@media(max-width:350px){.nbar button{padding:0 5px;gap:4px;font-size:13px}}
+/* section headers */
+.blk.sec textarea{font:700 calc(19px*var(--fs))/1.35 Manrope,Inter,sans-serif;letter-spacing:-.02em;padding:4px 0 2px}.row+.row>.blk.sec{margin-top:12px}
+.cl.note.sec{font-weight:700;color:var(--ink);padding-bottom:0}
+/* settings dot: Google isn't connected */
+.offd{width:9px;height:9px;border-radius:50%;background:var(--logo2);margin-left:auto;flex:none}.ib{position:relative}.ib .offd{position:absolute;right:7px;top:7px}
+/* Spanish weeks */
+.wsay{font-weight:600;min-height:1.45em}.wg{padding:2px 0 10px}
+.wks{display:flex;height:112px;position:relative;margin-top:8px;border-bottom:1px solid color-mix(in srgb,var(--ink) 30%,transparent)}
+.wks:before{content:"";position:absolute;left:0;right:0;bottom:var(--goal);border-top:1.5px dashed color-mix(in srgb,var(--ink) 45%,transparent);pointer-events:none;z-index:1}
+.wgoal{position:absolute;left:0;bottom:calc(var(--goal) + 2px);font-size:11px;color:color-mix(in srgb,var(--ink) 80%,transparent);pointer-events:none;z-index:1}
+.wks button{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;border-radius:6px 6px 0 0}.wks button:hover,.wks button:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.wks i{width:min(24px,62%);background:var(--accent);border-radius:4px 4px 0 0}
+.wx{display:flex;font-size:11px;color:color-mix(in srgb,var(--ink) 80%,transparent);padding-top:4px}.wx span{flex:1;min-width:0;display:flex;justify-content:center;white-space:nowrap}
+.chips.due{margin:0 0 6px}
