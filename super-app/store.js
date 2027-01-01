@@ -16,7 +16,7 @@ const Store = (() => {
   // ---------- rows to screen ----------
   const block = b => {
     if (!b || !okId(b.id)) return null;
-    if (b.type === 'text') return {id: b.id, type: 'text', text: str(b.text)};
+    if (b.type === 'text') return {id: b.id, type: 'text', text: str(b.text), ...(b.h === true && {h: true})};
     if (b.type === 'link') return okId(b.to) ? {id: b.id, type: 'link', to: b.to} : null;
     if (b.type === 'deck') return {id: b.id, type: 'deck'};
     if (b.type === 'file') return {id: b.id, type: 'file', name: str(b.name) || 'File', size: num(b.size, 0, 1e9, 0), mime: str(b.mime), tag: str(b.tag)};
