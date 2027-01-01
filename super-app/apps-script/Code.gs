@@ -1,5 +1,5 @@
 // DW Planner sync script, version 2. Runs in your own Google account.
-// Keeps stickies, to-dos and day plans in a private Google Sheet, keeps photos and files in a private Drive folder,
+// Keeps stickies, to-dos, day plans and Spanish time in a private Google Sheet, keeps photos and files in a private Drive folder,
 // reads and writes Google Calendar, and reads and marks the Spanish word Sheet.
 // Gmail access is read only: this script cannot send, change or delete email.
 // Drive access covers only the files this script makes, never the rest of your Drive.
@@ -132,7 +132,7 @@ function sync_(q) {
     var now = Math.max(Date.now(), Number(p.getProperty('LAST') || 0) + 1), wrote = false;
     for (var r = 1; r < vals.length; r++) at[vals[r][0]] = r;
     (q.rows || []).forEach(function (x) {
-      if (!x || !/^(todos|notes|settings|stickies|plans)\/[\w-]{1,60}$/.test(x.k)) return;
+      if (!x || !/^(todos|notes|settings|stickies|plans|logs)\/[\w-]{1,60}$/.test(x.k)) return;
       var u = Math.min(Number(x.u) || now, now), i = Object.prototype.hasOwnProperty.call(at, x.k) ? at[x.k] : -1;
       if (i > 0 && Number(vals[i][1]) > u) { late[x.k] = true; return; }
       var text = x.d ? JSON.stringify(x.d) : '', row = [x.k, u, now];
