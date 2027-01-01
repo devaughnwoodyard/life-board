@@ -263,6 +263,13 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
  .shade{place-items:end center;padding:0}.sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}.act{min-height:48px}
  .toast{bottom:calc(78px + env(safe-area-inset-bottom));width:max-content}
 }
+/* Keyboard open: sheets sit at the top of what still shows, and everything else makes room. The space at the bottom is for Safari's floating address bar. */
+@media(max-width:819px){
+ .kb .app{top:var(--vt);bottom:auto;height:var(--vh)}.kb .tabs,.kb .tools{display:none}
+ .kb .shade{place-items:start center}.kb .sheet{border-radius:0 0 28px 28px;padding:calc(14px + env(safe-area-inset-top)) 18px 16px;max-height:calc(100% - 52px)}
+ .kb .content{padding-bottom:56px;scroll-padding-bottom:56px}.kb .sheet{scroll-padding:16px}.kb .panes.split:has(.pane:focus-within)>:not(:focus-within){display:none}.kb .panes.split .pane:focus-within{flex:1 1 auto}
+ .kb .toast{top:calc(8px + env(safe-area-inset-top));bottom:auto}
+}
 @media(max-width:350px){.toggle{--w:62px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .app .sheet:focus-visible{outline:none}
