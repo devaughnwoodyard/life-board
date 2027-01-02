@@ -374,6 +374,30 @@ tfoot td{padding:7px 10px!important;font-weight:700;font-variant-numeric:tabular
 .nbar .dict{margin-left:auto}.nbar .dict.on{background:var(--accent);color:var(--accentInk);animation:mic 1s infinite alternate}
 .keys kbd{font:700 13px Inter,sans-serif;min-width:30px;text-align:center;padding:4px 9px;border-radius:9px;background:color-mix(in srgb,var(--side) 60%,var(--paper));box-shadow:inset 0 0 0 1px var(--line)}.keys .fr:first-child{border:0}
 @media(prefers-reduced-motion:reduce){.nbar .dict.on{animation:none}}
-/* the dots that drag a to-do onto the plan. They move right away, with no holding first. */
-.tg{display:none}
-@media(max-width:819px),(pointer:coarse){.tg{display:grid;place-items:center;flex:none;width:36px;height:42px;margin:-10px 0 -10px -8px;color:var(--muted);touch-action:none;cursor:grab}.tg svg{width:16px;height:16px;fill:currentColor;stroke:none}.ghost .tg{visibility:hidden}}
+/* Today: to-dos beside a wheel of hours. Calendar events get the logo's second color, which nothing else on the page uses. */
+.app{--cal:color-mix(in srgb,var(--logo2) 62%,var(--paper));--calInk:#2b2117}.app.dark{--cal:color-mix(in srgb,var(--logo2) 78%,var(--paper))}
+.bl{background:var(--plan)}.bl.done{background:color-mix(in srgb,var(--plan) 45%,var(--paper))}
+.bl.ev,.adc{background:var(--cal);color:var(--calInk)}.bl.ev{border:0;border-radius:14px}.bl.ev.sm{border-radius:8px}
+.hh .scroll{position:relative;overscroll-behavior:contain}
+.hh .phead{align-items:center;min-height:58px}.hh .pane.a .phead{padding-right:12px}.dh{display:flex;align-items:center;gap:10px;min-height:34px;padding:0;text-align:left;border-radius:12px}.nowp{padding:3px 10px;border-radius:12px;background:var(--accent);color:var(--accentInk);font-weight:700;font-size:.86em}
+.dsec h3{font:700 15px Manrope,Inter,sans-serif;letter-spacing:-.02em;padding:10px 6px 12px;border-top:2px solid var(--line);margin-top:4px}.dsec .allday{position:sticky;top:0;z-index:6;padding:0 4px 8px 52px;flex-wrap:nowrap;max-height:none}
+.dsec .tl{margin-top:4px;margin-bottom:14px}.tl,.hh #tray,.tail{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}.tl input,.tl textarea{user-select:text;-webkit-user-select:text}.hh .hr:after{opacity:1;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.bl b{flex:0 1 auto;min-width:0}.bl:not(.sm) b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}.bl .tm{margin-left:auto}
+.wk{font:700 11px/1 Inter,sans-serif;font-style:normal;background:var(--accent);color:var(--accentInk);border-radius:8px;padding:3px 6px;flex:none}.task .wk{margin-left:7px;display:inline-block;vertical-align:1px}
+.bl.leaving{opacity:.25}.bl.moving{opacity:1}.held{background-color:color-mix(in srgb,var(--accent) 9%,transparent)!important;border-radius:16px}
+.slot{z-index:5}.cpw{position:absolute;left:0;right:0;top:calc(var(--o)*var(--hp)*1px);z-index:7}.cpw .addrow{margin:0;height:46px;background:var(--paper);outline:2px solid var(--accent);box-shadow:var(--s3)}
+.ha{display:block;width:100%;min-height:72px;text-align:left;padding:0 10px 0 39px;color:var(--muted);opacity:.85;font-size:.93em}
+.hh .pane.a .task .ib{opacity:0}.hh .task:hover .ib,.hh .task .ib:focus-visible{opacity:1}
+@media(max-width:819px){
+ .content.fixed:has(.hh){padding:0 8px 8px}.hh{background:var(--paper);border-radius:20px;box-shadow:var(--s2)}.hh .pane{background:none;box-shadow:none;border-radius:0}.hh .pane.a{flex:0 0 42%}.hh .pane.b{border-left:1px solid var(--line)}
+ .hh .phead{padding:4px 6px 2px 12px;min-height:42px}.hh .phead h2{font-size:15.5px}.hh .pane.b .phead{padding-left:8px}.dh{gap:7px;min-height:40px}.nowp{padding:3px 8px}
+ .hh .scroll{padding:0 6px 10px;scrollbar-width:none}.hh .scroll::-webkit-scrollbar{display:none}.hh #plan{padding-right:2px}
+ .hh .task{padding:8px 0 8px 5px;gap:9px;touch-action:pan-y}.hh .task .tb{line-height:1.25}.hh .gh{padding:10px 5px 2px}.ha{padding-left:35px;min-height:120px}
+ .hh .tl{margin-left:40px}.hh .hr{left:-40px}.hh .hr:after{left:40px}.hh .hr span{left:0;letter-spacing:-.02em}.dsec .allday{padding-left:40px}
+ .hh .bl{touch-action:pan-y;padding:0 26px 0 8px;gap:7px;font-size:13.5px;border-radius:12px}.hh .bl.sm{border-radius:8px}.hh .bl.ev{padding-right:8px}.hh .bl .tm{display:none}.hh .bl.busy .tm{display:block;overflow:hidden;text-overflow:ellipsis;margin:0}.hh .bl .ck{width:19px;height:19px}
+ .hh .bl .hnd{left:auto;right:0;top:0;bottom:0;width:36px;height:auto!important;place-items:center end;padding-right:8px}.hh .bl .hnd:after{width:13px;height:7px;background:none;border:solid var(--accent);border-width:2px 0;border-radius:0;opacity:.55}
+ .content.fixed:has(.hh)>.addrow{margin:8px 2px 0;background:var(--paper);outline:2px solid var(--accent)}.content.fixed:has(.hh)>.addrow input{font-size:16px}
+}
+/* While you add: where it will land sits above the box, and messages stay out of its way. */
+.hh~.addrow,.hh .pane.a>.addrow{position:relative}.hh~.addrow .hint:not(:empty),.hh .pane.a>.addrow .hint:not(:empty){position:absolute;left:14px;bottom:calc(100% + 7px);max-width:calc(100% - 28px);padding:5px 12px;border-radius:12px;background:var(--accent);color:var(--accentInk);z-index:8}
+.app:has(.hh~.addrow) .toast,.app:has(.hh .pane.a>.addrow) .toast{bottom:auto;top:74px}
