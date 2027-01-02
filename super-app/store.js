@@ -26,14 +26,14 @@ const Store = (() => {
   };
   const sticky = (id, s) => ({id, name: str(s.name).slice(0, 30) || 'Untitled', color: num(s.color, 0, 5, 4), w: num(s.w, 1, 6, 1), h: num(s.h, 1, 5, 2), scope: s.scope === 'work' ? 'work' : 'personal', project: str(s.project), createdAt: num(s.createdAt, 0, 1e15, 0), ord: num(s.ord, 0, 1e6, 1e6),
     rows: (Array.isArray(s.rows) ? s.rows : []).filter(r => okId(r?.id)).map(r => { const blocks = (Array.isArray(r.blocks) ? r.blocks : []).map(block).filter(Boolean); return {id: r.id, rh: num(r.rh, 40, 900, 170), blocks, ...(Array.isArray(r.split) && r.split.length === blocks.length && r.split.every(x => x > 0) && {split: r.split.map(Number)})}; }).filter(r => r.blocks.length)});
-  const task = (id, t) => ({id, s: t.s || '', text: str(t.title), date: isDate(t.due) ? t.due : '', time: isDate(t.due) && isTime(t.time) ? t.time : '', repeat: isDate(t.due) && RRULE[t.repeat] ? t.repeat : '', details: str(t.details), done: !!t.done, doneAt: t.doneAt || null, createdAt: num(t.createdAt, 0, 1e15, 1), monthDay: t.monthDay || null, source: t.source || null, ...(t.raw && {raw: true})});
-  const planBlock = b => okId(b?.id) ? {id: b.id, title: str(b.title), start: num(b.start, 0, 1439, 480), duration: num(b.duration, 15, 1440, 60), done: !!b.done, scope: b.scope === 'work' ? 'work' : 'personal', ...(okId(b.t) && {t: b.t})} : null;
+  const task = (id, t) => ({id, s: t.s || '', text: str(t.title), date: isDate(t.due) ? t.due : '', time: isDate(t.due) && isTime(t.time) ? t.time : '', repeat: isDate(t.due) && RRULE[t.repeat] ? t.repeat : '', details: str(t.details), done: !!t.done, doneAt: t.doneAt || null, createdAt: num(t.createdAt, 0, 1e15, 1), monthDay: t.monthDay || null, source: t.source || null, ...(/^(work|personal)$/.test(t.scope) && {scope: t.scope}), ...(t.raw && {raw: true})});
+  const planBlock = b => okId(b?.id) ? {id: b.id, title: str(b.title), start: num(b.start, 0, 1439, 480), duration: num(b.duration, 15, 1440, 60), done: !!b.done, scope: b.scope === 'work' ? 'work' : 'personal', ...(okId(b.t) && {t: b.t}), ...(okId(b.g) && {g: b.g})} : null;
 
   // ---------- screen to rows ----------
   const rowsOf = () => {
     const out = {};
     D.stickies.forEach((s, i) => { const {id, ...x} = s; out['stickies/' + id] = {...x, ord: i}; });
-    for (const t of D.tasks) out['todos/' + t.id] = {title: t.text.slice(0, 500), due: t.date || null, time: t.date && t.time ? t.time : null, repeat: t.date && t.repeat || 'none', details: t.details || '', done: !!t.done, doneAt: t.doneAt || null, createdAt: t.createdAt || Date.now(), monthDay: t.repeat === 'monthly' && t.date ? t.monthDay || +t.date.slice(8) : null, source: t.source || null, s: t.s || ''};
+    for (const t of D.tasks) out['todos/' + t.id] = {title: t.text.slice(0, 500), due: t.date || null, time: t.date && t.time ? t.time : null, repeat: t.date && t.repeat || 'none', details: t.details || '', done: !!t.done, doneAt: t.doneAt || null, createdAt: t.createdAt || Date.now(), monthDay: t.repeat === 'monthly' && t.date ? t.monthDay || +t.date.slice(8) : null, source: t.source || null, s: t.s || '', ...(t.scope && {scope: t.scope})};
     for (const d in D.plans) out['plans/' + d] = {blocks: D.plans[d]};
     for (const l of D.logs || []) out['logs/' + l.id] = {d: l.d, m: l.m, k: l.k};
     return out;
